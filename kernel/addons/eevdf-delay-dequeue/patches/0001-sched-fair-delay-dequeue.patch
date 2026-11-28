@@ -255,7 +255,7 @@ index 95ab146eb..e2c8fdb30 100644
  	running = task_current(rq, p);
  	if (queued)
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 4ed296377..9954c773c 100644
+index 4ed296377..2cef84069 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
 @@ -5209,19 +5209,65 @@ static void clear_buddies(struct cfs_rq *cfs_rq, struct sched_entity *se)
@@ -698,7 +698,16 @@ index 4ed296377..9954c773c 100644
  		cfs_rq = group_cfs_rq(se);
  	} while (cfs_rq);
  
-@@ -8130,6 +8330,8 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
+@@ -8083,6 +8283,8 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
+ 	bool repick = false;
+ 
+ again:
++	/* A delayed entity may have been dropped: restart from the root. */
++	cfs_rq = &rq->cfs;
+ 	if (!sched_fair_runnable(rq))
+ 		goto idle;
+ 
+@@ -8130,6 +8332,8 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
  		}
  
  		se = pick_next_entity(cfs_rq, curr);
@@ -707,7 +716,7 @@ index 4ed296377..9954c773c 100644
  		cfs_rq = group_cfs_rq(se);
  	} while (cfs_rq);
  
-@@ -8176,6 +8378,17 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
+@@ -8176,6 +8380,17 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
  
  	do {
  		se = pick_next_entity(cfs_rq, NULL);
@@ -725,7 +734,7 @@ index 4ed296377..9954c773c 100644
  		set_next_entity(cfs_rq, se);
  		cfs_rq = group_cfs_rq(se);
  	} while (cfs_rq);
-@@ -12521,8 +12734,21 @@ void unregister_fair_sched_group(struct task_group *tg)
+@@ -12521,8 +12736,21 @@ void unregister_fair_sched_group(struct task_group *tg)
  	destroy_cfs_bandwidth(tg_cfs_bandwidth(tg));
  
  	for_each_possible_cpu(cpu) {

@@ -5,6 +5,15 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M17 — fix do `eevdf-delay-dequeue`: oops em `pick_next_entity` ao ligar o sysctl
+**Arquivos:** `kernel/addons/eevdf-delay-dequeue/patches/0001-sched-fair-delay-dequeue.patch`, `docs/CHANGELOG-MANUTENCAO.md`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| `pick_next_task_fair()` zera `cfs_rq = &rq->cfs` depois do label `again:` | No aparelho, `sysctl -w kernel.sched_delay_dequeue=1` dava NULL deref (`pick_next_entity+0x48`, via `pick_next_task_fair`/`__schedule`/`binder_thread_read`) e reiniciava. Uma entidade atrasada dentro de cgroup era desenfileirada de verdade, o grupo esvaziava, e o `goto again` reusava o `cfs_rq` do grupo vazio, onde `pick_eevdf()` devolve NULL | Uma linha após `again:`; `pick_task_fair()` já fazia isso. Compilado na cadeia completa; sem mudança de struct nem de símbolo exportado, CRCs inalterados |
+
+---
+
 ## M16 — addon `eevdf-delay-dequeue` (DELAY_DEQUEUE do 6.12), desligado por padrão
 **Arquivos:** `kernel/addons/eevdf-delay-dequeue/{eevdf-delay-dequeue.sh,addon.meta,patches/0001-*.patch}`, `.github/workflows/build.yml`, `kernel/addons/eevdf-bore/eevdf-bore.sh` (comentário), `docs/ADDONS-LISTA.md`, `docs/CHANGELOG-MANUTENCAO.md`
 
