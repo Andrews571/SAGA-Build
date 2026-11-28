@@ -42,7 +42,8 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 | `rmap-exiting`: pula folio anon não compartilhado de processo saindo/OOM-reaped (`c495b97624`, 6.11) | O reclaim fazia swap-out de página que seria liberada logo em seguida | `folio_referenced_one()` devolve -1 (`FOLIOREF_KEEP`); adaptado ao 6.1 com `folio_estimated_sharers() <= 1` |
 
 **Já presente (não portado):** `3840cbe24c` (picos falsos de PSI) já está no 6.1.190 do SAGA.
-**Não portado:** `bc2ff4cbc3` (liberar folios em lote) depende de `free_unref_folios()` e `mem_cgroup_uncharge_folios()` (série 6.8 em `page_alloc.c`/`memcontrol.c`), que o 6.1 não tem.
+**Não portado:** `bc2ff4cbc3` (liberar folios em lote) depende de `free_unref_folios()` e `mem_cgroup_uncharge_folios()` (série 6.8 em `page_alloc.c`/`memcontrol.c`), que o 6.1 não tem. Decidido **não portar**: a série troca `free_unref_page_list()` por `free_unref_folios()` e descartaria o hook vendor `android_vh_free_unref_page_list_bypass(list, ...)`, que é baseado em lista; o ganho (menos lock no pcp) é pequeno porque o 6.1 já libera em lista com `mem_cgroup_uncharge_list()`.
+**Triagem dos demais candidatos de memória (sem código):** memcg stats/rstat 6.5–6.8 descartado (campos novos em `struct mem_cgroup`, sem leitor pesado de `memory.stat` que justifique); recompressão do zram já coberta pelo addon `zram-ir` (backport do multi-comp do 6.2 + ZRAM-IR), a recompressão ociosa em background ficou de fora de propósito.
 **Sem mudança de struct/KMI.** Idempotente; se a forma do código diferir, avisa e pula.
 **Verificação:** cadeia completa aplicada em árvore limpa sem aviso; `build_utility.o` (inclui `psi.c`) e `rmap.o` compilam sem warnings. Teste em aparelho pendente. `Optimized_Addons` segue sem Release.
 
