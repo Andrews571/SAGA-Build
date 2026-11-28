@@ -5,6 +5,22 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M16 — addon `eevdf-delay-dequeue` (DELAY_DEQUEUE do 6.12), desligado por padrão
+**Arquivos:** `kernel/addons/eevdf-delay-dequeue/{eevdf-delay-dequeue.sh,addon.meta,patches/0001-*.patch}`, `.github/workflows/build.yml`, `kernel/addons/eevdf-bore/eevdf-bore.sh` (comentário), `docs/ADDONS-LISTA.md`, `docs/CHANGELOG-MANUTENCAO.md`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| Série de delayed dequeue do mainline (`863ccdbb918`..`f5aaff7bfa1`) portada à mão para o EEVDF+BORE do 6.1 | Tarefa que dorme sem estar elegível fica na fila até ficar, queimando o lag em vez de esquecê-lo | `dequeue_entity()` pode atrasar; `dequeue_entities()`, `requeue_delayed_entity()`, `pick_next_entity()` devolve NULL ao desenfileirar de verdade; throttle/unthrottle, `task_dead_fair`, `unregister_fair_sched_group`; no core: `block_task()`/`__block_task()`, `ttwu_runnable()` com `ENQUEUE_DELAYED`, finalização antes de mudar de classe |
+| Liga/desliga em runtime: `sysctl -w kernel.sched_delay_dequeue=1` (padrão 0) | O debugfs não é montado no aparelho, então não pode ser `SCHED_FEAT`; com 0 nenhuma entidade é atrasada | Entrada na tabela sysctl do `bore.c` (com sentinela) |
+
+**KMI-neutro, conferido:** CRCs exportados de `core.o`, `build_policy.o`, `build_utility.o` e `bore.o` com 0 diferenças contra a base. `sched_class->dequeue_task` continua `void` (o core lê `se.sched_delayed`, não o retorno); `sched_delayed` mora no slot KABI de `slice`/`rel_deadline` (`u16`+`u16`); `DELAY_ZERO` é constante local porque um novo `SCHED_FEAT` mudaria `sched_feat_keys`/`sched_feat_names`.
+**Compatibilidade com o Android:** `deactivate_task()` exportado nunca atrasa (`DEQUEUE_SPECIAL` quando `DEQUEUE_SLEEP`). PSI, `sched_info` e os hooks vendor do core não veem a migração de tarefa atrasada (só veem o sono e o despertar), para manter os contadores balanceados.
+**Mudanças de comportamento que valem mesmo com o sysctl em 0** (iguais ao 6.12): `on_rq` só é zerado depois do dequeue, `uclamp_rq_inc` depois do `enqueue_task` da classe, `nr_uninterruptible` e `nr_iowait` movidos para `__block_task()`.
+**Não portado:** `switched_from_fair` (a finalização antes da troca de classe cobre os dois caminhos), contabilidade `h_nr_delayed` (é do 6.13). Tarefa atrasada conta em `nr_running`/`h_nr_running`, como no 6.12.
+**Verificação:** cadeia completa aplicada em árvore limpa sem aviso, sem fuzz nem offset no patch novo; `core.o`, `build_policy.o`, `build_utility.o`, `bore.o`, `vmscan.o`, `rmap.o` compilam sem warnings. **Teste em aparelho pendente.** `Optimized_Addons` segue sem Release.
+
+---
+
 ## M15 — buffer de log do kernel de 128 KB para 2 MB
 **Arquivos:** `kernel/config/saga.fragment`, `docs/CHANGELOG-MANUTENCAO.md`
 

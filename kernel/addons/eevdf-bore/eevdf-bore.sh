@@ -21,7 +21,7 @@
 #   0002 EEVDF nível 6.6 (pick_eevdf, place_entity/PLACE_LAG, rbtree aumentada)
 #   0003 protect_slice, PREEMPT_SHORT, PLACE_REL_DEADLINE
 #   0004 BORE 7.0.0 (+ sched_bore_topapp_discount / _smooth_boost do SAGA)
-# NÃO incluído: delayed dequeue, custom slice (sched_setattr).
+# NÃO incluído: delayed dequeue (addon separado 'eevdf-delay-dequeue'), custom slice (sched_setattr).
 #
 # INCOMPATÍVEL com os addons 'bore' e 'bore-warp' (campos antigos do
 # BORE sobre CFS). O build falha cedo se vierem juntos.
