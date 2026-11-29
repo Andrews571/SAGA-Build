@@ -8,6 +8,7 @@
 #
 #   canal estavel       = ADDON_PROFILE Default_Addons  -> ponteiro ptr-stable
 #   canal experimental  = ADDON_PROFILE CC_Addons       -> ponteiro ptr-experimental
+#   canal malachite     = ADDON_PROFILE Malachite_Addons -> ponteiro ptr-malachite
 #
 # O app le o saga-release.json do ponteiro (URL fixa):
 #   https://github.com/<RELEASES_REPO>/releases/download/ptr-<canal>/saga-release.json
@@ -17,10 +18,10 @@
 # Variaveis de entrada (todas vem do build.yml):
 #   GH_TOKEN         token com Contents:write no repo de releases (secret SAGA_RELEASES_TOKEN)
 #   RELEASES_REPO    ex: Andrews571/SAGA-Releases
-#   ZIP_DIR          pasta com os SAGA-*.zip / SAGA_CC-*.zip (padrao /tmp/kernels)
+#   ZIP_DIR          pasta com os SAGA-*.zip / SAGA_CC-*.zip / Malachite-Kernel-*.zip (padrao /tmp/kernels)
 #   LINKS_DIR        (opcional) pasta com os variant-link-*.json; fornece o toolchain (Clang, LTO) ao saga-release.json
 #   SAGA_ASSET_KEEP_PREFIX  true = os assets mantem o prefixo do zip (SAGA_CC-...); padrao false = sempre SAGA-...
-#   ADDON_PROFILE    Default_Addons | CC_Addons
+#   ADDON_PROFILE    Default_Addons | CC_Addons | Malachite_Addons
 #   ADDONS           lista separada por virgula
 #   RUN_MODE         Release (qualquer outro valor: nao publica)
 #   KERNEL_VERSION   ex: 6.1
@@ -85,15 +86,16 @@ normalize_zip() {
 }
 
 shopt -s nullglob
-ZIPS=("$ZIP_DIR"/SAGA*.zip)
+ZIPS=("$ZIP_DIR"/SAGA*.zip "$ZIP_DIR"/Malachite-Kernel*.zip)
 if [ "${#ZIPS[@]}" -eq 0 ]; then
     warn "nenhum zip em $ZIP_DIR - nada para publicar"
     exit 0
 fi
 
 case "${ADDON_PROFILE:-Default_Addons}" in
-    CC_Addons) CHANNEL="experimental" ;;
-    *)         CHANNEL="stable" ;;
+    CC_Addons)        CHANNEL="experimental" ;;
+    Malachite_Addons) CHANNEL="malachite" ;;   # canal proprio: nao toca nos ponteiros stable/experimental do app de OTA
+    *)                CHANNEL="stable" ;;
 esac
 
 rm -rf "$OUT_DIR"
@@ -111,7 +113,7 @@ ASSET_FILES=()
 
 for zip in "${ZIPS[@]}"; do
     base="$(basename "$zip")"
-    if [[ ! "$base" =~ ^(SAGA(_CC)?)-([0-9]+\.[0-9]+\.[0-9]+)-(.+)-R([0-9]+)\.zip$ ]]; then
+    if [[ ! "$base" =~ ^(SAGA(_CC)?|Malachite-Kernel)-([0-9]+\.[0-9]+\.[0-9]+)-(.+)-R([0-9]+)\.zip$ ]]; then
         warn "nome de zip fora do padrao, ignorado: $base"
         continue
     fi

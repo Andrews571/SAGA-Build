@@ -20,7 +20,7 @@ static long pids[512]; static int npids;
 #ifndef SYSMODE
 #define SYSMODE 2
 #endif
-static void sysctl(int v){ if(SYSMODE==0) v=0; if(SYSMODE==1) v=1; wfile("/proc/sys/kernel/sched_delay_dequeue",v?"1":"0");}
+static void sysctl(int v){ if(SYSMODE==0) v=0; if(SYSMODE==1) v=1; if(SYSMODE==3) return; wfile("/proc/sys/kernel/sched_delay_dequeue",v?"1":"0");}
 void _start_c(void){
   mk("/proc"); mk("/sys"); mk("/tmp");
   sc(40,(long)"none",(long)"/proc",(long)"proc",0,0,0);
@@ -40,6 +40,7 @@ void _start_c(void){
 
   out("[test] dbg proc/self fd=");{long f=sc(56,-100,(long)"/proc/self/stat",0,0,0,0);num(f);}out(" sched_bore fd=");{long f=sc(56,-100,(long)"/proc/sys/kernel/sched_bore",0,0,0,0);num(f);}out(" osrelease fd=");{long f=sc(56,-100,(long)"/proc/sys/kernel/osrelease",0,0,0,0);num(f);}out("\n[test] cgroups ready, sysctl present=");
   long fd=sc(56,-100,(long)"/proc/sys/kernel/sched_delay_dequeue",0,0,0,0);num(fd>=0);out("\n");if(fd>=0)sc(57,fd,0,0,0,0,0);
+  { char vb[4]={0,0,0,0}; long f2=sc(56,-100,(long)"/proc/sys/kernel/sched_delay_dequeue",0,0,0,0); if(f2>=0){ sc(63,f2,(long)vb,2,0,0,0); sc(57,f2,0,0,0,0,0);} out("[test] default sched_delay_dequeue="); out(vb); }
   sysctl(1);
   for(int i=0;i<12;i++){
     for(int k=0;k<4;k++){ long p=fork_(); if(!p){ join(i); rs^=sc(172,0,0,0,0,0,0)*2654435761UL; for(;;){ nap(100000+rnd()%4000000);} } pids[npids++]=p; }

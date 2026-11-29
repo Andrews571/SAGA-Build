@@ -5,6 +5,22 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M19 — perfil `Malachite_Addons`, addons consolidados e opção `publish_posts`
+**Arquivos:** `.github/workflows/build.yml`, `kernel/addons/eevdf-bore/` (patch único + `qemu-stress/`), `kernel/addons/mglru/` (patch único), `release/anykernel.sh`, `release/github/github_release.sh`, `release/changelog.py`, `release/telegram/{telegram.sh,caption.py,unified_caption.py,failure_alert.sh}`, `docs/POST-TELEGRAM.md`, `docs/ADDONS-LISTA.md`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| `eevdf-bore` + `eevdf-delay-dequeue` viram **um addon, um patch** (`0001-eevdf-bore-7.0-delay-dequeue.patch`, 17 arquivos) | Simplificar: os dois sempre andam juntos | Patch gerado de `git diff` da base 6.1.190 com a série antiga + delay; o addon `eevdf-delay-dequeue` foi removido e o harness QEMU foi para `eevdf-bore/qemu-stress/` |
+| **DELAY_DEQUEUE ligado por padrão** (`kernel.sched_delay_dequeue=1`) | Já validado em aparelho | `sysctl_sched_delay_dequeue = 1` em `fair.c`; `=0` desliga em runtime |
+| `mglru` + `mm-backports` viram **um addon, um patch** (`0001-mglru-v2.1-psi-rmap.patch`: vmscan.c, rmap.c, psi.c) | Idem | Patch gerado aplicando os dois `patch.py` à base; `mm-backports` foi removido. O toggle MGLRU de Default/CC passa a trazer os backports junto |
+| Perfil `Optimized_Addons` → **`Malachite_Addons`** (padrão do workflow); zips, posts e alerta de falha se chamam **Malachite-Kernel** | Identidade própria do kernel | Cadeia: `eevdf-bore`, `adios`, `mglru` + o resto comum. O bloqueio "não pode Release" foi removido |
+| Release do Malachite vai para o canal **`malachite`** (`ptr-malachite`) no SAGA-Releases | Sem isto cairia no canal `stable` e sobrescreveria o que o app de OTA oferece | `github_release.sh` e `changelog.py` com o novo canal; o glob e a regex aceitam o prefixo `Malachite-Kernel`; assets continuam `SAGA-...` |
+| Nova opção **`publish_posts`** (boolean, padrão desmarcada) | Poder buildar sem postar em nenhum canal | Desmarcada: `telegram.sh` pula, e os jobs `changelog`, `notify-channel`, `publish-kernel-release` e `notify-failure` não rodam. O upload do zip para os *Artifacts* do GitHub continua |
+
+**Verificação:** cadeia nova aplicada em árvore limpa; a árvore resultante é **idêntica** à da cadeia antiga já testada (única diferença: o padrão `= 1` e o comentário). Detalhes de teste no QEMU no commit.
+
+---
+
 ## M18 — fix definitivo do `eevdf-delay-dequeue` (causa raiz achada em QEMU)
 **Arquivos:** `kernel/addons/eevdf-delay-dequeue/patches/0001-*.patch`, `kernel/addons/eevdf-delay-dequeue/qemu-stress/`, `docs/CHANGELOG-MANUTENCAO.md`
 

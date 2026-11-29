@@ -1,0 +1,256 @@
+diff --git a/kernel/sched/psi.c b/kernel/sched/psi.c
+index 43b8c4b96..370f0778f 100644
+--- a/kernel/sched/psi.c
++++ b/kernel/sched/psi.c
+@@ -214,28 +214,32 @@ void __init psi_init(void)
+ 	group_init(&psi_system);
+ }
+ 
+-static bool test_state(unsigned int *tasks, enum psi_states state, bool oncpu)
++static u32 test_states(unsigned int *tasks, u32 state_mask)
+ {
+-	switch (state) {
+-	case PSI_IO_SOME:
+-		return unlikely(tasks[NR_IOWAIT]);
+-	case PSI_IO_FULL:
+-		return unlikely(tasks[NR_IOWAIT] && !tasks[NR_RUNNING]);
+-	case PSI_MEM_SOME:
+-		return unlikely(tasks[NR_MEMSTALL]);
+-	case PSI_MEM_FULL:
+-		return unlikely(tasks[NR_MEMSTALL] &&
+-			tasks[NR_RUNNING] == tasks[NR_MEMSTALL_RUNNING]);
+-	case PSI_CPU_SOME:
+-		return unlikely(tasks[NR_RUNNING] > oncpu);
+-	case PSI_CPU_FULL:
+-		return unlikely(tasks[NR_RUNNING] && !oncpu);
+-	case PSI_NONIDLE:
+-		return tasks[NR_IOWAIT] || tasks[NR_MEMSTALL] ||
+-			tasks[NR_RUNNING];
+-	default:
+-		return false;
++	const bool oncpu = state_mask & PSI_ONCPU;
++
++	if (tasks[NR_IOWAIT]) {
++		state_mask |= BIT(PSI_IO_SOME);
++		if (!tasks[NR_RUNNING])
++			state_mask |= BIT(PSI_IO_FULL);
++	}
++
++	if (tasks[NR_MEMSTALL]) {
++		state_mask |= BIT(PSI_MEM_SOME);
++		if (tasks[NR_RUNNING] == tasks[NR_MEMSTALL_RUNNING])
++			state_mask |= BIT(PSI_MEM_FULL);
+ 	}
++
++	if (tasks[NR_RUNNING] > oncpu)
++		state_mask |= BIT(PSI_CPU_SOME);
++
++	if (tasks[NR_RUNNING] && !oncpu)
++		state_mask |= BIT(PSI_CPU_FULL);
++
++	if (tasks[NR_IOWAIT] || tasks[NR_MEMSTALL] || tasks[NR_RUNNING])
++		state_mask |= BIT(PSI_NONIDLE);
++
++	return state_mask;
+ }
+ 
+ static void get_recent_times(struct psi_group *group, int cpu,
+@@ -745,7 +749,6 @@ static void psi_group_change(struct psi_group *group, int cpu,
+ {
+ 	struct psi_group_cpu *groupc;
+ 	unsigned int t, m;
+-	enum psi_states s;
+ 	u32 state_mask;
+ 	u64 now;
+ 
+@@ -819,10 +822,7 @@ static void psi_group_change(struct psi_group *group, int cpu,
+ 		return;
+ 	}
+ 
+-	for (s = 0; s < NR_PSI_STATES; s++) {
+-		if (test_state(groupc->tasks, s, state_mask & PSI_ONCPU))
+-			state_mask |= (1 << s);
+-	}
++	state_mask = test_states(groupc->tasks, state_mask);
+ 
+ 	/*
+ 	 * Since we care about lost potential, a memstall is FULL
+@@ -975,6 +975,9 @@ void psi_account_irqtime(struct rq *rq, struct task_struct *curr, struct task_st
+ 	s64 delta;
+ 	u64 irq;
+ 
++	if (static_branch_likely(&psi_disabled))
++		return;
++
+ 	if (!curr->pid)
+ 		return;
+ 
+@@ -1186,7 +1189,7 @@ void psi_cgroup_restart(struct psi_group *group)
+ 	/*
+ 	 * After we disable psi_group->enabled, we don't actually
+ 	 * stop percpu tasks accounting in each psi_group_cpu,
+-	 * instead only stop test_state() loop, record_times()
++	 * instead only stop test_states() loop, record_times()
+ 	 * and averaging worker, see psi_group_change() for details.
+ 	 *
+ 	 * When disable cgroup PSI, this function has nothing to sync
+@@ -1194,7 +1197,7 @@ void psi_cgroup_restart(struct psi_group *group)
+ 	 * would see !psi_group->enabled and only do task accounting.
+ 	 *
+ 	 * When re-enable cgroup PSI, this function use psi_group_change()
+-	 * to get correct state mask from test_state() loop on tasks[],
++	 * to get correct state mask from test_states() loop on tasks[],
+ 	 * and restart groupc->state_start from now, use .clear = .set = 0
+ 	 * here since no task status really changed.
+ 	 */
+@@ -1615,3 +1618,7 @@ static int __init psi_proc_init(void)
+ module_init(psi_proc_init);
+ 
+ #endif /* CONFIG_PROC_FS */
++
++/* SAGA: mm-backports psi-states */
++
++/* SAGA: mm-backports psi-irq */
+diff --git a/mm/rmap.c b/mm/rmap.c
+index 28e31faa2..b1ca66500 100644
+--- a/mm/rmap.c
++++ b/mm/rmap.c
+@@ -75,6 +75,7 @@
+ #include <linux/memremap.h>
+ #include <linux/userfaultfd_k.h>
+ #include <linux/mm_inline.h>
++#include <linux/oom.h>
+ 
+ #include <asm/tlbflush.h>
+ 
+@@ -832,6 +833,20 @@ static bool folio_referenced_one(struct folio *folio,
+ 			return false; /* To break the loop */
+ 		}
+ 
++		/*
++		 * Skip the non-shared swapbacked folio mapped solely by the
++		 * exiting or OOM-reaped process (avoids a redundant swap-out
++		 * followed by an immediate unmap). -1 => FOLIOREF_KEEP.
++		 */
++		if ((!atomic_read(&vma->vm_mm->mm_users) ||
++		     check_stable_address_space(vma->vm_mm)) &&
++		    folio_test_anon(folio) && folio_test_swapbacked(folio) &&
++		    folio_estimated_sharers(folio) <= 1) {
++			pra->referenced = -1;
++			page_vma_mapped_walk_done(&pvmw);
++			return false;
++		}
++
+ 		if (pvmw.pte) {
+ 			trace_android_vh_look_around(&pvmw, folio, vma, &referenced);
+ 			if (lru_gen_enabled() && pte_young(*pvmw.pte)) {
+@@ -2593,3 +2608,5 @@ void hugepage_add_new_anon_rmap(struct page *page,
+ 	__page_set_anon_rmap(page, vma, address, 1);
+ }
+ #endif /* CONFIG_HUGETLB_PAGE */
++
++/* SAGA: mm-backports rmap-exiting */
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index cfdfd005c..f0f10a0eb 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -5381,6 +5381,10 @@ static long get_nr_to_scan(struct lruvec *lruvec, struct scan_control *sc, bool
+ 	if (!should_run_aging(lruvec, max_seq, sc, can_swap, &nr_to_scan))
+ 		return nr_to_scan;
+ 
++	/* SAGA: MGLRU v2.1 (mainline 4376807bf2): scrape all of a deleted memcg's memory */
++	if (nr_to_scan && !mem_cgroup_online(memcg))
++		return nr_to_scan;
++
+ 	/* skip the aging path at the default priority */
+ 	if (sc->priority == DEF_PRIORITY)
+ 		return nr_to_scan;
+@@ -5880,19 +5884,14 @@ static ssize_t show_enabled(struct kobject *kobj, struct kobj_attribute *attr, c
+ 	return snprintf(buf, PAGE_SIZE, "0x%04x\n", caps);
+ }
+ 
+-/* see Documentation/admin-guide/mm/multigen_lru.rst for details */
+-static ssize_t store_enabled(struct kobject *kobj, struct kobj_attribute *attr,
+-			     const char *buf, size_t len)
++/* SAGA: MGLRU v2: delayed enable + ignore userspace numeric 0 */
++#define SAGA_MGLRU_DELAY_S	90
++
++static bool saga_mglru_user_off;	/* 'n' written: cancel delayed enable */
++
++static void saga_mglru_apply_caps(unsigned int caps)
+ {
+ 	int i;
+-	unsigned int caps;
+-
+-	if (tolower(*buf) == 'n')
+-		caps = 0;
+-	else if (tolower(*buf) == 'y')
+-		caps = -1;
+-	else if (kstrtouint(buf, 0, &caps))
+-		return -EINVAL;
+ 
+ 	for (i = 0; i < NR_LRU_GEN_CAPS; i++) {
+ 		bool enabled = caps & BIT(i);
+@@ -5904,6 +5903,52 @@ static ssize_t store_enabled(struct kobject *kobj, struct kobj_attribute *attr,
+ 		else
+ 			static_branch_disable(&lru_gen_caps[i]);
+ 	}
++}
++
++static void saga_mglru_delayed_enable(struct work_struct *work)
++{
++	if (READ_ONCE(saga_mglru_user_off)) {
++		pr_info("saga-mglru: delayed enable skipped (userspace wrote 'n')\n");
++		return;
++	}
++	saga_mglru_apply_caps(-1);	/* same as writing 'y' */
++	pr_info("saga-mglru: enabled after %ds delay, caps=0x%04x\n", SAGA_MGLRU_DELAY_S,
++		(unsigned int)((get_cap(LRU_GEN_CORE) ? BIT(LRU_GEN_CORE) : 0) |
++			(arch_has_hw_pte_young() && get_cap(LRU_GEN_MM_WALK) ? BIT(LRU_GEN_MM_WALK) : 0) |
++			(arch_has_hw_nonleaf_pmd_young() && get_cap(LRU_GEN_NONLEAF_YOUNG) ? BIT(LRU_GEN_NONLEAF_YOUNG) : 0)));
++}
++static DECLARE_DELAYED_WORK(saga_mglru_enable_work, saga_mglru_delayed_enable);
++
++/* see Documentation/admin-guide/mm/multigen_lru.rst for details */
++static ssize_t store_enabled(struct kobject *kobj, struct kobj_attribute *attr,
++			     const char *buf, size_t len)
++{
++	unsigned int caps;
++	int vis = (int)strcspn(buf, "\n");
++
++	if (vis > 16)
++		vis = 16;
++
++	if (tolower(*buf) == 'n') {
++		caps = 0;
++		WRITE_ONCE(saga_mglru_user_off, true);
++	} else if (tolower(*buf) == 'y') {
++		caps = -1;
++		WRITE_ONCE(saga_mglru_user_off, false);
++	} else if (kstrtouint(buf, 0, &caps)) {
++		return -EINVAL;
++	}
++
++	/* ROM init scripts (ColorOS nandswap) do `echo 0`: ignore it. */
++	if (!caps && tolower(*buf) != 'n') {
++		pr_info("saga-mglru: ignored userspace write '%.*s' by %s[%d] (use 'n' to disable)\n",
++			vis, buf, current->comm, task_pid_nr(current));
++		return len;
++	}
++
++	pr_info("saga-mglru: write '%.*s' by %s[%d]\n",
++		vis, buf, current->comm, task_pid_nr(current));
++	saga_mglru_apply_caps(caps);
+ 
+ 	return len;
+ }
+@@ -6357,6 +6402,9 @@ static int __init init_lru_gen(void)
+ 	debugfs_create_file("lru_gen", 0644, NULL, NULL, &lru_gen_rw_fops);
+ 	debugfs_create_file("lru_gen_full", 0444, NULL, NULL, &lru_gen_ro_fops);
+ 
++	/* SAGA: MGLRU v2: turn MGLRU on once boot has settled */
++	schedule_delayed_work(&saga_mglru_enable_work, SAGA_MGLRU_DELAY_S * HZ);
++
+ 	return 0;
+ };
+ late_initcall(init_lru_gen);

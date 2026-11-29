@@ -22,6 +22,11 @@ if [ "${DRY_RUN:-false}" = "true" ]; then
     log "Skipping Telegram: Dry Run mode (pipeline test only)"
     return 0
 fi
+# publish_posts desmarcado no workflow: só builda, nada é postado (o zip fica nos Artifacts do GitHub)
+if [ "${PUBLISH_POSTS:-true}" != "true" ]; then
+    log "Skipping Telegram: publish_posts desmarcado (build sem postagem)"
+    return 0
+fi
 if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
     warn "Skipping Telegram: TELEGRAM_BOT_TOKEN not set"
     return 0

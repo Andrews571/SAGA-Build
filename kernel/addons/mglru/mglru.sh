@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ======================================================
-# 🧠 ADDON — MGLRU v2 (SAGA)
+# 🧠 ADDON — MGLRU v2.1 + backports PSI/rmap (SAGA)
 # ======================================================
 # O kernel android14-6.1 já traz CONFIG_LRU_GEN, mas ROMs Oplus/ColorOS
 # fazem `echo 0 > /sys/kernel/mm/lru_gen/enabled` em post-fs-data
@@ -19,17 +19,29 @@
 #   proteção do le9uo em get_type_to_scan.)
 # Validado em aparelho (Poco X7, ColorOS): MGLRU ligado em runtime com
 # pressão de memória sem travar; ver docs/CHANGELOG-MANUTENCAO.md.
-# STATUS: o boot com este addon ainda precisa de teste em aparelho.
+# Patch único: patches/0001-mglru-v2.1-psi-rmap.patch (mm/vmscan.c, mm/rmap.c, kernel/sched/psi.c)
+#   - MGLRU v2.1 (acima) + memcg deletado esvaziado com mais força (mainline 4376807bf2, 6.7)
+#   - PSI: test_states() (0ec208ce98) e atalho de psi_account_irqtime com PSI desligado (0c2924079f)
+#   - rmap: folio_referenced_one() pula processo em saída (c495b97624), só anon+swapbacked com <=1 compartilhador
+# Validado em aparelho (Poco X7, ColorOS): MGLRU ligado, boot e uso diário sem problemas.
+# Nenhuma estrutura mudou (sem impacto de KMI).
+# Se o addon for ligado fora do perfil Malachite (toggle MGLRU em Default/CC), traz os backports juntos.
 
+PATCH_FILE="${SAGA_PATCH_DIR}/kernel/addons/mglru/patches/0001-mglru-v2.1-psi-rmap.patch"
 VMSCAN_C="${KERNEL_SRC}/mm/vmscan.c"
-PATCHER="${SAGA_PATCH_DIR}/kernel/addons/mglru/patch.py"
+[ -f "$PATCH_FILE" ] || error "mglru: patch não encontrado em ${PATCH_FILE}!"
 [ -f "$VMSCAN_C" ] || { warn "mm/vmscan.c not found, skipping mglru"; return 0; }
 grep -q "^static ssize_t store_enabled(struct kobject \*kobj," "$VMSCAN_C" \
     || { warn "store_enabled() not found in this kernel's shape — MGLRU doesn't exist here or its shape changed, skipping"; return 0; }
-python3 "$PATCHER" "$VMSCAN_C"
-rc=$?
-if [ $rc -eq 0 ]; then
-    log "mglru v2.1 (delayed enable + ignore userspace 0 + 1 mainline fix) applied ✅"
+
+cd "${KERNEL_SRC}"
+if patch -p1 --dry-run --reverse < "$PATCH_FILE" > /dev/null 2>&1; then
+    log "mglru: já aplicado, pulando."
 else
-    error "mglru: patch script failed!"
+    patch -p1 --dry-run --forward < "$PATCH_FILE" > /dev/null 2>&1 \
+        || error "mglru: patch não aplica limpo — árvore diferente da android14-6.1.190 verificada!"
+    patch -p1 --forward < "$PATCH_FILE" > /dev/null || error "mglru: falha ao aplicar o patch!"
 fi
+find "${KERNEL_SRC}" -name "*.orig" -delete -o -name "*.rej" -print | head -5
+cd "${ROOT_DIR}"
+log "mglru v2.1 (delayed enable + ignore userspace 0 + offline memcg) + PSI/rmap backports applied ✅"

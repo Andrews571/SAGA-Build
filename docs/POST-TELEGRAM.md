@@ -101,8 +101,14 @@ O kernel passa a se chamar **SAGA_CC**, cada variante ganha ` - CC` e as hashtag
 ```
 Os zips seguem o mesmo padrão: `SAGA-6.1.190-RESUKISU+SUSFS-R5.zip` (Default) e `SAGA_CC-6.1.190-RESUKISU+SUSFS-R5.zip` (CC).
 
-## Perfil Optimized_Addons
-Não publica Release, então não gera post de canal. Zips e o post por build (tópico de CI) usam o nome **SAGA_OPT**: `SAGA_OPT-6.1.190-RESUKISU+SUSFS-R5.zip`.
+## Perfil Malachite_Addons
+O kernel se chama **Malachite-Kernel** (zips `Malachite-Kernel-6.1.190-RESUKISU+SUSFS-R5.zip`, título dos posts e do alerta de falha). No SAGA-Releases ele publica no canal próprio **malachite** (ponteiro `ptr-malachite`), sem tocar nos ponteiros `stable`/`experimental` do app de OTA. Os assets mantêm o prefixo `SAGA-...`.
+
+## Opção `publish_posts` (Run workflow)
+| Estado | O que acontece |
+|---|---|
+| **Desmarcada** (padrão) | só builda: o zip fica nos *Artifacts* do run no GitHub; nada vai para o Telegram (nenhum tópico nem canal), nem para o SAGA-Releases, e não há alerta de falha |
+| **Marcada** | publicação normal: Telegram (tópico de teste no Build; tópico de release + canal no Release), changelog automático e SAGA-Releases (só no Release), alerta de falha |
 
 ## Como é enviado
 1. `sendMessage` com o texto completo (até 4096 caracteres), prévia do banner **acima** do texto.

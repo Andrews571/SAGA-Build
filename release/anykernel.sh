@@ -14,9 +14,10 @@ esac
 [ "$SUSFS_ENABLED" = "true" ] && [ "$KERNEL_VARIANT" != "VANILLA" ] && ZIP_VARIANT_TAG="${ZIP_VARIANT_TAG}+SUSFS"
 [ -n "${SUBLEVEL:-}" ] || error "SUBLEVEL is not set — branding.sh may not have run correctly!"
 # CC_Addons builds get their own identity: SAGA_CC-<ver>-<variant>-R<run>.zip
+# Malachite_Addons builds are Malachite-Kernel-<ver>-<variant>-R<run>.zip
 ZIP_PREFIX="SAGA"
 [ "${ADDON_PROFILE:-}" = "CC_Addons" ] && ZIP_PREFIX="SAGA_CC"
-[ "${ADDON_PROFILE:-}" = "Optimized_Addons" ] && ZIP_PREFIX="SAGA_OPT"
+[ "${ADDON_PROFILE:-}" = "Malachite_Addons" ] && ZIP_PREFIX="Malachite-Kernel"
 ZIP_NAME="${ZIP_PREFIX}-${KERNEL_VERSION}.${SUBLEVEL}-${ZIP_VARIANT_TAG}-R${GITHUB_RUN_NUMBER:-0}.zip"
 export ZIP_NAME
 

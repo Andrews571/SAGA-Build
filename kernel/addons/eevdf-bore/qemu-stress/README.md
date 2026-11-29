@@ -1,4 +1,4 @@
-# Teste de estresse do eevdf-delay-dequeue (QEMU arm64, sem aparelho)
+# Teste de estresse do eevdf-bore (DELAY_DEQUEUE) (QEMU arm64, sem aparelho)
 
 Reproduz em ~1 s o bug que derrubava o aparelho ao ligar `kernel.sched_delay_dequeue=1`.
 
@@ -6,7 +6,7 @@ Reproduz em ~1 s o bug que derrubava o aparelho ao ligar `kernel.sched_delay_deq
    DEBUG_KERNEL+SCHED_DEBUG, SWAP, SCHED_BORE, PL011 console, BLK_DEV_INITRD, PROC_FS/SYSCTL, DEVTMPFS.
    Aplique a cadeia de addons e compile `Image` com `LLVM=1`.
 2. `clang --target=aarch64-linux-gnu -static -nostdlib -ffreestanding -fno-builtin -O1 -DSYSMODE=N -fuse-ld=lld -o initN init.c`
-   (`SYSMODE` 0 = sysctl sempre 0, 1 = sempre 1, 2 = alternando; `-DNOTHR` sem cpu.max, `-DNOMOVE` sem migrador).
+   (`SYSMODE` 0 = sysctl sempre 0, 1 = sempre 1, 2 = alternando, 3 = não escreve (testa o padrão ligado); `-DNOTHR` sem cpu.max, `-DNOMOVE` sem migrador).
 3. `run.sh N log [timeout]` empacota o init em initramfs e sobe `qemu-system-aarch64 -machine virt -smp 4`.
    Passa se terminar com `DD_OK` (90 s) sem Oops/WARN.
 

@@ -45,8 +45,8 @@ def is_cc(env):
 
 
 def kernel_name(env):
-    if env.get("ADDON_PROFILE", "").strip() == "Optimized_Addons":
-        return "SAGA_OPT"
+    if env.get("ADDON_PROFILE", "").strip() == "Malachite_Addons":
+        return "Malachite-Kernel"
     return "SAGA_CC" if is_cc(env) else "SAGA"
 
 
