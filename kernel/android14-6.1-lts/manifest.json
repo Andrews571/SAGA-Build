@@ -1,6 +1,6 @@
 {
   "resukisu": {
-    "good": "57b2db6076f439cfd489f14576444e8f0f2f0a25",
+    "good": "99ff0a27ca5477180da6d70e7387b91b0a9aa5b7",
     "bad": [
       "03b60f260cce36f23efbd26c9c334edfdc9ce7eb",
       "0b4f56fd92bcc47a24bd4add8d7125239531c4f5",
@@ -29,12 +29,12 @@
       "f6cb7e70c10ebde149f3121ae68b945514fd0801"
     ],
     "verified": {
-      "run": "45254562155",
-      "at": "2026-11-23"
+      "run": "46118502761",
+      "at": "2026-11-28"
     }
   },
   "susfs_resukisu": {
-    "good": "f76b81f2a6bf98e4029cc0c823c054edbec29803",
+    "good": "795ea7abd1049927665d36935b546a13a9d04a4f",
     "bad": [
       "08066faea18f809bc3260b00291a32d098b08c92",
       "153f88df3be2501d2d33364f8fe05247aecb3cef",
@@ -48,8 +48,8 @@
       "f6c046775c0a14834748cc82c03f1d1b0285c206"
     ],
     "verified": {
-      "run": "43681048288",
-      "at": "2026-11-15"
+      "run": "46182396373",
+      "at": "2026-11-28"
     }
   },
   "sukisu": {
@@ -102,6 +102,7 @@
       "60024a4cedd16c83c75cb225d9ae37ba4fd8dbca",
       "69b8e734920b8f9ed885ab8d112969719698e242",
       "6c4d1b2357753d293bedb99838cfdf294a40c656",
+      "795ea7abd1049927665d36935b546a13a9d04a4f",
       "8b25990241174fe88d2131a9929e36b5e5ffb1d0",
       "8eade9cd4aed3efddc9ff30b2e48d2d9667ad77d",
       "a0ac906915c8a8d50d474dfb3cae478ef32edc1a",
@@ -117,19 +118,19 @@
     }
   },
   "ksunext_susfs_fork": {
-    "good": "6238557b3eb938f3b122b486db77ff149a4fcfa1",
+    "good": "dc496e9d95c4d5142521457309a228a30ef92c31",
     "bad": [
       "46768436ff35de01b1475a4ae6c19d6d4884abcf",
       "6ba3bf8faf8ea627d27ebd9af00a81738de71f5c",
       "b82928c4d15fd685c021c52dcfca0a08452a6a15"
     ],
     "verified": {
-      "run": "45568981751",
-      "at": "2026-11-25"
+      "run": "46204360692",
+      "at": "2026-11-29"
     }
   },
   "susfs_ksunext": {
-    "good": "d791ce68f38f067f6489c0c8866e145a903b62e6",
+    "good": "7c96c5b18c66f6a8f74dc4679ec6bc0a5f3188ef",
     "bad": [
       "0ebf71210b07edb657ac3db0a27a785f0429dbcb",
       "3762989020192425c5733ce174d1b394fb71f90e",
@@ -139,8 +140,8 @@
       "f0d0acc5649c56187a8dfb6ac7d96e9b64bc4381"
     ],
     "verified": {
-      "run": "43646205412",
-      "at": "2026-11-14"
+      "run": "46204360692",
+      "at": "2026-11-29"
     }
   }
 }
