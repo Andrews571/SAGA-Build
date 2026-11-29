@@ -1,6 +1,6 @@
 {
   "resukisu": {
-    "good": "99ff0a27ca5477180da6d70e7387b91b0a9aa5b7",
+    "good": "6a9851e06ef5173af3f9b4c22231817bec5bb828",
     "bad": [
       "03b60f260cce36f23efbd26c9c334edfdc9ce7eb",
       "0b4f56fd92bcc47a24bd4add8d7125239531c4f5",
@@ -29,8 +29,8 @@
       "f6cb7e70c10ebde149f3121ae68b945514fd0801"
     ],
     "verified": {
-      "run": "46118502761",
-      "at": "2026-11-28"
+      "run": "46232497085",
+      "at": "2026-11-29"
     }
   },
   "susfs_resukisu": {
@@ -118,14 +118,14 @@
     }
   },
   "ksunext_susfs_fork": {
-    "good": "dc496e9d95c4d5142521457309a228a30ef92c31",
+    "good": "038d337d07a856891758ad72b246374d89dccccd",
     "bad": [
       "46768436ff35de01b1475a4ae6c19d6d4884abcf",
       "6ba3bf8faf8ea627d27ebd9af00a81738de71f5c",
       "b82928c4d15fd685c021c52dcfca0a08452a6a15"
     ],
     "verified": {
-      "run": "46204360692",
+      "run": "46253708701",
       "at": "2026-11-29"
     }
   },
