@@ -5,6 +5,8 @@
 # ======================================================
 
 export KERNEL_NAME="SAGA"
+# Malachite_Addons builds show up as "...-android14-<gen>-Malachite-SAGA" in uname -r / Settings
+[ "${ADDON_PROFILE:-}" = "Malachite_Addons" ] && KERNEL_NAME="Malachite-SAGA"
 export BUILD_USER="AndrewsPocoX7"
 export BUILD_HOST="VinlandSagaFork"
 

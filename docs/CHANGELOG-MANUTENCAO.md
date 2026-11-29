@@ -5,6 +5,18 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M20 — nome Malachite-SAGA no uname, toggles enxutos, HZ 500 e LTO FULL por padrão
+**Arquivos:** `.github/workflows/build.yml`, `kernel/branding.sh`, `kernel/core/tickrate_choice/tickrate_choice.sh`, `kernel/addons/mglru/mglru.sh` (comentário), `README.md`, `docs/ADDONS-LISTA.md`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| `uname -r` / Informações do sistema mostram `...-android14-<gen>-Malachite-SAGA` no perfil Malachite (os outros continuam `-SAGA`) | Identidade do kernel | `branding.sh` troca `KERNEL_NAME` quando `ADDON_PROFILE=Malachite_Addons`; o `LOCALVERSION` é derivado dele |
+| Removidos os toggles `mglru`, `le9uo` e `kcompressd` do `build.yml` | O MGLRU agora só existe dentro do `Malachite_Addons`; le9uo e kcompressd saem do build (as pastas dos addons continuam no repo) | Inputs, variáveis `ADDON_*` e a montagem da lista `ADDONS` ajustadas. Opcionais que sobram: `zram-ir`, `rekernel`, `kasumi` (+ o motor mountless) |
+| `tick_rate` padrão **500** | Pedido | default do input e do `tickrate_choice.sh` |
+| `lto_mode` padrão **FULL** | Pedido | default do input; o job tem `timeout-minutes: 90`, atenção ao tempo/memória do LTO FULL |
+
+---
+
 ## M19 — perfil `Malachite_Addons`, addons consolidados e opção `publish_posts`
 **Arquivos:** `.github/workflows/build.yml`, `kernel/addons/eevdf-bore/` (patch único + `qemu-stress/`), `kernel/addons/mglru/` (patch único), `release/anykernel.sh`, `release/github/github_release.sh`, `release/changelog.py`, `release/telegram/{telegram.sh,caption.py,unified_caption.py,failure_alert.sh}`, `docs/POST-TELEGRAM.md`, `docs/ADDONS-LISTA.md`
 

@@ -64,7 +64,7 @@ on:
           - "nomount"
           - "zeromount"
       addon_profile:
-        description: "Addon Profile (Malachite: EEVDF + BORE 7.0 + DELAY_DEQUEUE + MGLRU + PSI/rmap + ADIOS, zips named Malachite-Kernel | Default: BORE + ADIOS | CC: ADIOS-Clutch + CC Governor + BORE-WARP + Clutch-Signals)"
+        description: "Addon Profile (Malachite: EEVDF + BORE 7.0 + DELAY_DEQUEUE + MGLRU + PSI/rmap + ADIOS, zips named Malachite-Kernel, uname Malachite-SAGA | Default: BORE + ADIOS | CC: ADIOS-Clutch + CC Governor + BORE-WARP + Clutch-Signals)"
         type: choice
         default: "Malachite_Addons"
         options:
@@ -74,7 +74,7 @@ on:
       tick_rate:
         description: "Tick Rate (CONFIG_HZ)"
         type: choice
-        default: "250"
+        default: "500"
         options:
           - "100"
           - "250"
@@ -92,22 +92,10 @@ on:
         description: "Zram_ir - add multi_comp"
         type: boolean
         default: false    
-      le9uo:
-        description: "LE9UO - working set protection (default ON; desligue p/ isolar o MGLRU)"
-        type: boolean
-        default: true
-      kcompressd:
-        description: "Kcompressd - per-node swapout kthread (default ON; desligue p/ isolar o MGLRU)"
-        type: boolean
-        default: true
-      mglru:
-        description: "MGLRU v2 (liga ~90 s após o boot e ignora o echo 0 da ROM) - já incluído no Malachite_Addons; marque só para Default/CC (traz junto os backports PSI/rmap)"
-        type: boolean
-        default: false
       lto_mode:
         description: "LTO"
         type: choice
-        default: "THIN"
+        default: "FULL"
         options:
           - "NONE"
           - "THIN"
@@ -241,9 +229,6 @@ jobs:
           ADDON_REKERNEL: ${{ inputs.rekernel && 'rekernel,' || '' }}
           ADDON_KASUMI: ${{ inputs.kasumi && 'kasumi,' || '' }}
           ADDON_MOUNTLESS: ${{ inputs.mountless_engine != 'none' && format('{0},', inputs.mountless_engine) || '' }}
-          ADDON_MGLRU: ${{ inputs.mglru && 'mglru,' || '' }}
-          ADDON_LE9UO: ${{ inputs.le9uo && 'le9uo,' || '' }}
-          ADDON_KCOMPRESSD: ${{ inputs.kcompressd && 'kcompressd,' || '' }}
           ADDON_ZRAM_IR: ${{ inputs.zram_ir && 'zram-ir,' || '' }}
           GH_REF_NAME: ${{ github.ref_name }}
         run: |
@@ -270,7 +255,8 @@ jobs:
           # its delayed cpufreq enforcer). Order matters: bore-warp after bore.
           # CPU scheduler: BORE (CFS) in Default/CC; Malachite_Addons swaps it for
           # EEVDF + BORE 7.0 + DELAY_DEQUEUE (single addon 'eevdf-bore'; exclusive with
-          # bore/bore-warp) and adds MGLRU v2.1 + PSI/rmap backports (single addon 'mglru').
+          # bore/bore-warp) and adds MGLRU v2.1 + PSI/rmap backports (single addon 'mglru', only
+          # here: there is no manual MGLRU toggle). le9uo/kcompressd are no longer built.
           SCHED_ADDON="bore"
           PROFILE_MGLRU=""
           if [ "${ADDON_PROFILE}" = "CC_Addons" ]; then
@@ -282,9 +268,7 @@ jobs:
           else
             PROFILE_ADDONS="adios"
           fi
-          # MGLRU once only: the profile adds it, the manual toggle must not duplicate it.
-          [ -n "${PROFILE_MGLRU}" ] && ADDON_MGLRU=""
-          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}${ADDON_MGLRU}${ADDON_LE9UO}${ADDON_KCOMPRESSD}${ADDON_ZRAM_IR}"
+          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}${ADDON_ZRAM_IR}"
           echo "addons=${ADDONS}" >> $GITHUB_OUTPUT
           # "/" -> "-" so this is safe to use as a filesystem path component
           # (cache asset filenames) wherever ref_name is needed downstream.

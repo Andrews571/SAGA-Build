@@ -36,7 +36,7 @@ cd "${ROOT_DIR}"
 # ------------------------------------------------------
 # Pick the actual tick rate for this build
 # ------------------------------------------------------
-TICK_RATE="${TICK_RATE:-250}"
+TICK_RATE="${TICK_RATE:-500}"
 
 case "$TICK_RATE" in
     100|250|500|1000) ;;

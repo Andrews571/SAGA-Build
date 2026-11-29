@@ -61,8 +61,8 @@ Build options: Clang toolchain (**AOSP**, **Neutron**, **WeebX**, **ZyC**, **Gre
 
 ## 🧰 Addons
 
-Always on: `bbrv3`, `bbg`, `bore`, `ntsync`, `util-avg-fix`, `unicode-fix`, `pm-wakelock-blocker`, `droidspaces`, `lz4zstd`, `lz4kd`, plus the profile addons (`adios`, or `adios-clutch` + `cc-governor` + `bore-warp` + `clutch-signals`).
-Toggles: `le9uo` and `kcompressd` (on by default), `zram-ir`, `rekernel`, `kasumi`, `mglru` (off by default), and one mountless engine (`nomount` or `zeromount`).
+Always on: `bbrv3`, `bbg`, `bore` (or `eevdf-bore` + `mglru` in the Malachite profile), `ntsync`, `util-avg-fix`, `unicode-fix`, `pm-wakelock-blocker`, `droidspaces`, `lz4zstd`, `lz4kd`, plus the profile addons (`adios`, or `adios-clutch` + `cc-governor` + `bore-warp` + `clutch-signals`).
+Toggles (all off by default): `zram-ir`, `rekernel`, `kasumi`, and one mountless engine (`nomount` or `zeromount`).
 
 The full list with origin, license and upstream tracking is in **[docs/ADDONS-LISTA.md](docs/ADDONS-LISTA.md)**.
 
