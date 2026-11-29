@@ -256,7 +256,8 @@ jobs:
           # CPU scheduler: BORE (CFS) in Default/CC; Malachite_Addons swaps it for
           # EEVDF + BORE 7.0 + DELAY_DEQUEUE (single addon 'eevdf-bore'; exclusive with
           # bore/bore-warp) and adds MGLRU v2.1 + PSI/rmap backports (single addon 'mglru', only
-          # here: there is no manual MGLRU toggle). le9uo/kcompressd are no longer built.
+          # here: there is no manual MGLRU toggle). le9uo and kcompressd are always on (no toggle),
+          # in every profile, right after mglru.
           SCHED_ADDON="bore"
           PROFILE_MGLRU=""
           if [ "${ADDON_PROFILE}" = "CC_Addons" ]; then
@@ -268,7 +269,7 @@ jobs:
           else
             PROFILE_ADDONS="adios"
           fi
-          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}${ADDON_ZRAM_IR}"
+          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}le9uo,kcompressd,${ADDON_ZRAM_IR}"
           echo "addons=${ADDONS}" >> $GITHUB_OUTPUT
           # "/" -> "-" so this is safe to use as a filesystem path component
           # (cache asset filenames) wherever ref_name is needed downstream.

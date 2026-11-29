@@ -11,7 +11,7 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 | O quê | Por quê | Como |
 |---|---|---|
 | `uname -r` / Informações do sistema mostram `...-android14-<gen>-Malachite-SAGA` no perfil Malachite (os outros continuam `-SAGA`) | Identidade do kernel | `branding.sh` troca `KERNEL_NAME` quando `ADDON_PROFILE=Malachite_Addons`; o `LOCALVERSION` é derivado dele |
-| Removidos os toggles `mglru`, `le9uo` e `kcompressd` do `build.yml` | O MGLRU agora só existe dentro do `Malachite_Addons`; le9uo e kcompressd saem do build (as pastas dos addons continuam no repo) | Inputs, variáveis `ADDON_*` e a montagem da lista `ADDONS` ajustadas. Opcionais que sobram: `zram-ir`, `rekernel`, `kasumi` (+ o motor mountless) |
+| Removidos os toggles `mglru`, `le9uo` e `kcompressd` do `build.yml`; `le9uo` e `kcompressd` ficam **sempre ligados** em todos os perfis | O MGLRU agora só existe dentro do `Malachite_Addons`; le9uo e kcompressd deixam de ser opção e entram fixos na lista | Inputs e variáveis `ADDON_*` removidos; a lista `ADDONS` leva `...mglru,le9uo,kcompressd,zram-ir`. Opcionais que sobram: `zram-ir`, `rekernel`, `kasumi` (+ o motor mountless) |
 | `tick_rate` padrão **500** | Pedido | default do input e do `tickrate_choice.sh` |
 | `lto_mode` padrão **FULL** | Pedido | default do input; o job tem `timeout-minutes: 90`, atenção ao tempo/memória do LTO FULL |
 

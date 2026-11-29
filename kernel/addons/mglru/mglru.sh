@@ -16,7 +16,7 @@
 #   v2.1: 1 ajuste pequeno do mainline: memcg deletado é esvaziado com mais
 #   força (get_nr_to_scan). Não muda estruturas nem KMI. (O ajuste "sem
 #   __GFP_IO tenta arquivo primeiro" foi descartado: contorna o override de
-#   proteção do le9uo em get_type_to_scan; o le9uo não é mais compilado pelo build.yml.)
+#   proteção do le9uo em get_type_to_scan.)
 # Validado em aparelho (Poco X7, ColorOS): MGLRU ligado em runtime com
 # pressão de memória sem travar; ver docs/CHANGELOG-MANUTENCAO.md.
 # Patch único: patches/0001-mglru-v2.1-psi-rmap.patch (mm/vmscan.c, mm/rmap.c, kernel/sched/psi.c)
