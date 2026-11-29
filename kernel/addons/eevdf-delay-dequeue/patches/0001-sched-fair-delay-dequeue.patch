@@ -255,7 +255,7 @@ index 95ab146eb..e2c8fdb30 100644
  	running = task_current(rq, p);
  	if (queued)
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 4ed296377..2cef84069 100644
+index 4ed296377..c37d8e16e 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
 @@ -5209,19 +5209,65 @@ static void clear_buddies(struct cfs_rq *cfs_rq, struct sched_entity *se)
@@ -312,7 +312,7 @@ index 4ed296377..2cef84069 100644
 +
 +		SCHED_WARN_ON(delay && se->sched_delayed);
 +
-+		if (sysctl_sched_delay_dequeue && delay &&
++		if (sysctl_sched_delay_dequeue && delay && entity_is_task(se) &&
 +		    !entity_eligible(cfs_rq, se)) {
 +			if (cfs_rq->next == se)
 +				cfs_rq->next = NULL;
@@ -716,25 +716,44 @@ index 4ed296377..2cef84069 100644
  		cfs_rq = group_cfs_rq(se);
  	} while (cfs_rq);
  
-@@ -8176,6 +8380,17 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
+@@ -8174,13 +8378,31 @@ pick_next_task_fair(struct rq *rq, struct task_struct *prev, struct rq_flags *rf
+ 	if (repick)
+ 		goto done;
  
- 	do {
- 		se = pick_next_entity(cfs_rq, NULL);
-+		if (unlikely(!se)) {
-+			/*
-+			 * A delayed entity was dequeued for real. @prev is
-+			 * already put (core would put it again on NULL), so
-+			 * restart the descent here instead of going to 'again'.
-+			 */
-+			cfs_rq = &rq->cfs;
-+			if (unlikely(!cfs_rq->nr_running))
-+				return pick_next_task_idle(rq);
-+			continue;
-+		}
- 		set_next_entity(cfs_rq, se);
- 		cfs_rq = group_cfs_rq(se);
- 	} while (cfs_rq);
-@@ -12521,8 +12736,21 @@ void unregister_fair_sched_group(struct task_group *tg)
+-	do {
+-		se = pick_next_entity(cfs_rq, NULL);
+-		set_next_entity(cfs_rq, se);
+-		cfs_rq = group_cfs_rq(se);
+-	} while (cfs_rq);
++	/*
++	 * Pick the whole chain first and only then set_next on it (bottom-up,
++	 * like set_next_task_fair()). A delayed entity found deeper down gets
++	 * dequeued and we restart from the root: nothing may have been taken
++	 * out of the trees by then, or it would be lost as an orphan.
++	 */
++	for (;;) {
++		cfs_rq = &rq->cfs;
++		if (unlikely(!cfs_rq->nr_running))
++			return pick_next_task_idle(rq);
++
++		do {
++			se = pick_next_entity(cfs_rq, NULL);
++			if (unlikely(!se))
++				break;
++			cfs_rq = group_cfs_rq(se);
++		} while (cfs_rq);
++
++		if (likely(se))
++			break;
++	}
+ 
+ 	p = task_of(se);
++	for_each_sched_entity(se)
++		set_next_entity(cfs_rq_of(se), se);
+ 
+ done: __maybe_unused;
+ #ifdef CONFIG_SMP
+@@ -12521,8 +12743,21 @@ void unregister_fair_sched_group(struct task_group *tg)
  	destroy_cfs_bandwidth(tg_cfs_bandwidth(tg));
  
  	for_each_possible_cpu(cpu) {

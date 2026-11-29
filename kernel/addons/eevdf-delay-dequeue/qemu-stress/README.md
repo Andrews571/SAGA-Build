@@ -1,0 +1,14 @@
+# Teste de estresse do eevdf-delay-dequeue (QEMU arm64, sem aparelho)
+
+Reproduz em ~1 s o bug que derrubava o aparelho ao ligar `kernel.sched_delay_dequeue=1`.
+
+1. Kernel enxuto: `allnoconfig` + SMP, PREEMPT, CGROUPS/CGROUP_SCHED/FAIR_GROUP_SCHED/CFS_BANDWIDTH, PSI,
+   DEBUG_KERNEL+SCHED_DEBUG, SWAP, SCHED_BORE, PL011 console, BLK_DEV_INITRD, PROC_FS/SYSCTL, DEVTMPFS.
+   Aplique a cadeia de addons e compile `Image` com `LLVM=1`.
+2. `clang --target=aarch64-linux-gnu -static -nostdlib -ffreestanding -fno-builtin -O1 -DSYSMODE=N -fuse-ld=lld -o initN init.c`
+   (`SYSMODE` 0 = sysctl sempre 0, 1 = sempre 1, 2 = alternando; `-DNOTHR` sem cpu.max, `-DNOMOVE` sem migrador).
+3. `run.sh N log [timeout]` empacota o init em initramfs e sobe `qemu-system-aarch64 -machine virt -smp 4`.
+   Passa se terminar com `DD_OK` (90 s) sem Oops/WARN.
+
+O init cria 12 cgroups aninhados (um com `cpu.max`), tarefas que dormem/acordam, spinners e pares de pipe,
+e um migrador que move pids entre cgroups. O bug só aparece com throttling E migração juntos.

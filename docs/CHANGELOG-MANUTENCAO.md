@@ -5,6 +5,18 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M18 — fix definitivo do `eevdf-delay-dequeue` (causa raiz achada em QEMU)
+**Arquivos:** `kernel/addons/eevdf-delay-dequeue/patches/0001-*.patch`, `kernel/addons/eevdf-delay-dequeue/qemu-stress/`, `docs/CHANGELOG-MANUTENCAO.md`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| Caminho `simple:` de `pick_next_task_fair()` escolhe a cadeia inteira e só depois faz `set_next_entity` (de baixo para cima) | O fix do M17 não bastou: o aparelho (build #518) ainda dava NULL em `pick_next_entity`. Reproduzido no QEMU: ao achar uma entidade atrasada num nível inferior, o código recomeçava da raiz sem devolver as entidades que já tinham saído da árvore por `set_next_entity`; a seguinte sobrescrevia `cfs_rq->curr`, a anterior ficava órfã (contada, `on_rq=1`, fora da árvore) e `pick_eevdf()` devolvia NULL ou girava para sempre | Pick sem efeito colateral, `set_next` após escolher; mesma ordem do upstream |
+| Só tarefas podem ser atrasadas (`entity_is_task(se)`) | Entidade de grupo atrasada com cfs_rq vazio é estado desnecessário e arriscado | Condição extra no `dequeue_entity()` |
+
+**Verificação:** QEMU arm64 4 CPUs, 12 cgroups aninhados com throttling + migração de pids + sysctl alternando: antes quebrava em <1 s; agora 90 s limpos (sysctl 0, 1 e alternando, duas sementes), sem WARN. Objetos do scheduler compilam com a config do aparelho. Harness em `qemu-stress/`.
+
+---
+
 ## M17 — fix do `eevdf-delay-dequeue`: oops em `pick_next_entity` ao ligar o sysctl
 **Arquivos:** `kernel/addons/eevdf-delay-dequeue/patches/0001-sched-fair-delay-dequeue.patch`, `docs/CHANGELOG-MANUTENCAO.md`
 
