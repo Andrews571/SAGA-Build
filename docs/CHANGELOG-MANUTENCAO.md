@@ -5,6 +5,20 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M21 — fonte `upgrade-193`, sem `ramabondanp`, Greenforce e ZeroMount como padrão
+**Arquivos:** `.github/workflows/build.yml`, `functions.sh`, `README.md`, `docs/CHANGELOG-MANUTENCAO.md`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| Nova opção de **Kernel Source** `upgrade-193` | Poder buildar o 6.1.193 (stable 6.1.191-193 + ajustes de compatibilidade do SAGA) sem mexer no `live`, que fica no 6.1.190 verificado | `resolve_kernel_source()` ganhou o caso: repo `SAGA-Kernel-6.1`, branch `upgrade-193` (o nome não segue o padrão `<android>-<ver>-...`). O `live` continua padrão |
+| Removida a opção `ramabondanp` | Pedido | Saiu do dropdown e do `resolve_kernel_source()`. A branch `android14-6.1-ramabondanp` e o workflow `mirror-reference.yml` ficam como estão |
+| `build_system` padrão **Make - Greenforce** | Pedido | default do input |
+| `mountless_engine` padrão **zeromount** | Pedido | default do input |
+
+**Verificação do `upgrade-193`:** os objetos do scheduler (`build_policy`, `build_utility`, `core`, `bore`) e do mm (`vmscan`, `rmap`, `page_io`) compilam na 6.1.193 com a config do aparelho. A cadeia de addons do perfil Malachite (`eevdf-bore`, `adios`, `util-avg-fix`, `unicode-fix`, `pm-wakelock-blocker`, `lz4zstd`, `lz4kd`, `mglru`, `le9uo`, `kcompressd`, `zram-ir`) aplica na árvore 6.1.193 sem rejeições (só deslocamentos de linha; o `.rej` do `lz4accel.c` é o já esperado do `lz4zstd`). `bbrv3`, `bbg` e `ntsync` baixam patches externos e não deu para testar na sandbox.
+
+---
+
 ## M20 — nome Malachite-SAGA no uname, toggles enxutos, HZ 500 e LTO FULL por padrão
 **Arquivos:** `.github/workflows/build.yml`, `kernel/branding.sh`, `kernel/core/tickrate_choice/tickrate_choice.sh`, `kernel/addons/mglru/mglru.sh` (comentário), `README.md`, `docs/ADDONS-LISTA.md`
 

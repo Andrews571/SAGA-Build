@@ -7,7 +7,7 @@ on:
       build_system:
         description: "Build System"
         type: choice
-        default: "Make - Neutron"
+        default: "Make - Greenforce"
         options:
           - "Make - AOSP"
           - "Make - Neutron"
@@ -31,7 +31,7 @@ on:
           - "live"
           - "live-staging"
           - "mirror"
-          - "ramabondanp"
+          - "upgrade-193"
       ksunext:
         description: "KernelSU-Next"
         type: boolean
@@ -58,7 +58,7 @@ on:
       mountless_engine:
         description: "Mountless Engine"
         type: choice
-        default: "none"
+        default: "zeromount"
         options:
           - "none"
           - "nomount"
