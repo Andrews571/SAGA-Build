@@ -118,15 +118,15 @@
     }
   },
   "ksunext_susfs_fork": {
-    "good": "7a47fb4ed207b05415358e4e1ce7c92b5fde66e8",
+    "good": "8da1b1a82557713259cf3db221618b00d12fa1f5",
     "bad": [
       "46768436ff35de01b1475a4ae6c19d6d4884abcf",
       "6ba3bf8faf8ea627d27ebd9af00a81738de71f5c",
       "b82928c4d15fd685c021c52dcfca0a08452a6a15"
     ],
     "verified": {
-      "run": "46304425581",
-      "at": "2026-11-29"
+      "run": "46369685612",
+      "at": "2026-11-30"
     }
   },
   "susfs_ksunext": {
