@@ -20,6 +20,6 @@ Preset do `build.yml` (`addon_profile = mega_port_test`) = cadeia Malachite (eev
 - **zs_free / pid lock:** o ACK 6.1 usa `pool->lock` único (zsmalloc) e o upstream 6.12 voltou a lock por classe + `migrate_lock`, ou seja, não é evolução direta; o `pidmap_lock` do 6.1 é idêntico em estrutura ao 6.12. Sem ganho claro e sem verificação possível, descartados.
 
 ## Pendente (fases seguintes)
-synchronize_rcu, micro-otimizações do sched, governor default, rwsem por threadgroup (cgroup), pipe prealloc, pid lock, zs_free, filemap batching; MGLRU (série Kairui 7.2 + Baolin exec-promote) com resolução de conflito com le9uo/mglru atual.
+`synchronize_rcu`, micro-otimizações do sched, pipe prealloc, filemap batching; MGLRU (série Kairui 7.2) com resolução de conflito com le9uo/mglru atual.
 
 Cada patch: `patch --fuzz=0`, idempotente, compilado, checado contra KMI/CRC, e só entra se aplicar em 6.1.190 e upgrade-193.
