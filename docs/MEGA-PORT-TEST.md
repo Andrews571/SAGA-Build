@@ -7,6 +7,7 @@ Preset do `build.yml` (`addon_profile = mega_port_test`) = cadeia Malachite (eev
 | # | Patch | Estado |
 |---|-------|--------|
 | 0001 | DELAY_DEQUEUE: retorno no throttle sem `__block_task` + lag nunca positivo/regressivo ao requeue | aplicado, compila, QEMU (3 modos, 90 s) OK. Cenário do bug 1 NÃO reproduzido (baseline também passa): mantido por invariante lógico. |
+| 0002 | RCU: `synchronize_rcu()` acorda no fim do GP (série do Uladzislau Rezki, 6.9; backport do v6.12), default LIGADO | compila (device + QEMU), QEMU: 2 execuções com 6 loopers `membarrier(GLOBAL)` + alternância do parâmetro, sem hang/stall/WARN; DELAY_DEQUEUE 90 s DD_OK. Ganho NÃO medível no QEMU (+25% numa execução, empate na outra = ruído). KMI-safe (`struct rcu_state` é privado). Desliga com `rcutree.rcu_normal_wake_from_gp=0`. Sem teste no aparelho. |
 
 ## Descartado / não feito (e por quê)
 - `wake_affine_idle` com nr_running de delayed: contador por-CPU desvia com migração/SAVE/RESTORE; heurística só no root raramente acerta sob cgroups.

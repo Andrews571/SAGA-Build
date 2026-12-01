@@ -12,3 +12,8 @@ Reproduz em ~1 s o bug que derrubava o aparelho ao ligar `kernel.sched_delay_deq
 
 O init cria 12 cgroups aninhados (um com `cpu.max`), tarefas que dormem/acordam, spinners e pares de pipe,
 e um migrador que move pids entre cgroups. O bug só aparece com throttling E migração juntos.
+
+## Modos extras
+- `-DPIFUTEX` / `-DPIBUSY` / `-DPIRT`: stress de PI-futex dentro de cgroups com throttle (caminho `rt_mutex_setprio` com tarefa *delayed*). Não reproduzem o bug upstream de `__block_task` no throttle (o kernel base também passa); servem de regressão. `-DPIRT` liga SCHED_FIFO nos waiters e pode matar de fome o init CFS.
+- `-DRCUSYNC` (use com `-DSYSMODE=3 -DNOTHR`): 6 processos em `membarrier(GLOBAL)` (= `synchronize_rcu()` no 6.1) + um bench que alterna `rcutree.rcu_normal_wake_from_gp` 0/1 a cada 4 s e imprime `[rcu] wake_from_gp=N calls/4s=...`. Valida ausência de hang/WARN; a vazão no QEMU/TCG é ruidosa e não prova ganho.
+

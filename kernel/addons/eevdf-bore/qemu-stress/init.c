@@ -101,6 +101,21 @@ void _start_c(void){
   { long p=fork_(); if(!p){ for(;;){ int a=rnd()%npids,b=rnd()%12;join(b); (void)a; 
         char pid[24],path[96];utoa(pids[a],pid);int n=0;const char*pre="/sys/fs/cgroup/";for(;pre[n];n++)path[n]=pre[n];int k=0;while(cg[b][k])path[n++]=cg[b][k++];const char*suf="/cgroup.procs";for(k=0;suf[k];k++)path[n++]=suf[k];path[n]=0;wfile(path,pid); nap(500000);} } }
 #endif
+#ifdef RCUSYNC
+  /* ---- synchronize_rcu() stress (-DRCUSYNC): membarrier(GLOBAL) == synchronize_rcu() in 6.1.
+   * 6 background loopers + 1 bench process that alternates rcutree.rcu_normal_wake_from_gp 0/1
+   * every 4 s and prints calls/s for each setting. ---- */
+  for(int i=0;i<6;i++){ long p=fork_(); if(!p){ for(;;) sc(283,1,0,0,0,0,0); } }
+  { long p=fork_(); if(!p){
+      for(int ph=0;ph<12;ph++){
+        int v=ph&1; wfile("/sys/module/rcutree/parameters/rcu_normal_wake_from_gp",v?"1":"0");
+        u64 ts0[2],ts1[2]; long n=0; sc(113,1,(long)ts0,0,0,0,0);
+        do{ sc(283,1,0,0,0,0,0); n++; sc(113,1,(long)ts1,0,0,0,0);}while(ts1[0]-ts0[0]<4);
+        out("[rcu] wake_from_gp="); num(v); out(" calls/4s="); num(n); out("\n");
+      }
+      out("[rcu] bench done\n"); for(;;) nap(1000000000UL);
+  } }
+#endif
   if(SYSMODE==2){ long p=fork_(); if(!p){ for(;;){ sysctl(1); nap(700000000); sysctl(0); nap(100000000);} } }
   for(int t=1;t<=90;t++){ nap(1000000000UL); out("[test] t=");num(t);out(" alive\n"); }
   out("DD_OK\n"); sc(142,0xfee1dead,672274793,0x4321fedc,0,0,0); for(;;);

@@ -298,4 +298,4 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 ## M22 — preset `mega_port_test` + addon `mega_port_test` (fase 1)
 - build.yml: nova opção `mega_port_test` (cadeia Malachite + addon, último na cadeia de código); branding `Malachite-SAGA-MPT`, zip `+MPT`, canal `mpt` (release/telegram/changelog ajustados).
 - Patch 0001: fixes de DELAY_DEQUEUE (throttle/__block_task, lag). Detalhes e limites em docs/MEGA-PORT-TEST.md.
-
+- Patch 0002: `synchronize_rcu()` wake-from-GP (backport 6.9/6.12, default ligado, toggle `rcutree.rcu_normal_wake_from_gp`). Triagem de TLB batching, binder alloc, rwsem, exec-promote, zs_free, pid, pipe e série MGLRU do Kairui: descartados/não portados (motivos em docs/MEGA-PORT-TEST.md).
