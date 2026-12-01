@@ -23,7 +23,12 @@ Preset do `build.yml` (`addon_profile = mega_port_test`) = cadeia Malachite (eev
 - **pipe_write sem spinlock (6.5+):** o 6.1 ainda pega `rd_wait.lock` para avançar `head`; o upstream tirou isso junto com mudanças em `pipe_read`/`pipe_poll` (acquire/release). Mexe em semântica de sincronização sutil e o ganho é para workloads de pipe (shell, build), não para binder; baixo valor no Android vs. risco. Não aplicado.
 - **Série MGLRU do Kairui (7.2):** não portada. (1) `struct lru_gen_folio` (dentro de `pglist_data`, KMI) já difere do upstream atual (`protected[...][MAX_NR_TIERS-1]` vs `[MAX_NR_TIERS]`, KABI_RESERVE); (2) o 6.1 está em MGLRU "estilo 6.1" (ex.: `folio_update_gen` sem as regras de referenced/workingset), então a série depende de ~1 ano de refatorações intermediárias (6.2-7.1) que não estão aqui; (3) não consigo obter os diffs da série neste sandbox (patch URLs do GitHub bloqueados, só arquivos em tags), e reescrever o reclaim loop a partir de descrição sem o diff e sem teste em aparelho seria chute. Fica como item de pesquisa separado, não neste addon.
 
-## Pendente
-Triar ainda, com critério idêntico (diff contra v6.12, KMI, teste): `synchronize_rcu`, micro-otimizações do sched, filemap batching.
+- **filemap map_pages em lote (`set_pte_range`, 6.6):** faltam os pré-requisitos (`folio_add_file_rmap_range`, `set_ptes`, `update_mmu_cache_range`), que são uma refatoração de rmap/page-table; e o ganho só aparece com folios grandes de arquivo, que o f2fs do 6.1 não cria (páginas order-0). Sem ganho esperado, descartado.
+- **Fixes pós-6.12 de DELAY_DEQUEUE (`switched_from_fair`, util_est, cfs_bandwidth, wakeup-preempt):** conferidos contra o desenho do nosso port: `core.c` já tira tarefas delayed da fila em mudança de classe/PI (`DEQUEUE_DELAYED`), `dequeue_task_fair` já pula `util_est_update` para tarefa que já dormiu (`was_delayed`), o throttle é tratado no patch 0001. `switched_from_fair` do v6.12 é idêntico ao nosso. Sem patch adicional.
 
-Cada patch: `patch --fuzz=0`, idempotente, compilado, checado contra KMI/CRC, e só entra se aplicar em 6.1.190 e upgrade-193.
+## Pendente
+- Micro-otimizações isoladas do sched: sem candidato concreto verificado além dos acima; nenhuma adicionada.
+- Verificação da cadeia completa no tree 6.1.190 foi feita (chain + mega aplicam, idempotente). **Não verificado no upgrade-193** (não consigo baixar esse source aqui); os dois patches só tocam `kernel/sched/fair.c` e `kernel/rcu/tree.{c,h}`, então o risco é de contexto, e o addon falha o build com erro claro se algum hunk não aplicar.
+- MGLRU Kairui: pesquisa separada (ver acima).
+
+Cada patch: `patch --fuzz=0`, idempotente, compilado, checado contra KMI/CRC.
