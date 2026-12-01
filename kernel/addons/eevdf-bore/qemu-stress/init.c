@@ -21,6 +21,48 @@ static long pids[512]; static int npids;
 #define SYSMODE 2
 #endif
 static void sysctl(int v){ if(SYSMODE==0) v=0; if(SYSMODE==1) v=1; if(SYSMODE==3) return; wfile("/proc/sys/kernel/sched_delay_dequeue",v?"1":"0");}
+
+/* ---- PI futex stress (-DPIFUTEX): CFS holders that sleep while holding a PI lock
+ * inside throttled cgroups, plus SCHED_FIFO waiters that boost them. This is the
+ * rt_mutex_setprio() path that dequeues a task that may be sitting *delayed*. ---- */
+#ifdef PIFUTEX
+static int futex_(int *u,int op,int val){return (int)sc(98,(long)u,op,val,0,0,0);}
+static void pi_lock(int *l){int tid=(int)sc(178,0,0,0,0,0,0); if(__sync_val_compare_and_swap(l,0,tid)==0)return; int r=futex_(l,6/*LOCK_PI*/,0); static int once; if(r&&!once){once=1;out("[test] LOCK_PI ret=");num(r);out("\n");}}
+static void pi_unlock(int *l){int tid=(int)sc(178,0,0,0,0,0,0); if(__sync_val_compare_and_swap(l,tid,0)==tid)return; futex_(l,7/*UNLOCK_PI*/,0);}
+static void set_fifo(int prio){
+#ifndef PIRT
+  (void)prio; return; /* RT waiters can starve the CFS init on 4 vCPUs: opt-in with -DPIRT */
+#endif
+  int pr[2]={prio,0};long r=sc(119,0,1/*SCHED_FIFO*/,(long)pr,0,0,0); if(r){out("[test] setscheduler ret=");num(r);out("\n");}}
+static void pi_start(void){
+  int *L=(int*)sc(222,0,4096,3,0x21/*SHARED|ANON*/,-1,0); if((long)L<0&&(long)L>-4096){out("[test] mmap failed\n");return;}
+  for(int i=0;i<12;i++){
+    int *lk=&L[(i%4)*16];
+    for(int k=0;k<2;k++){ long p=fork_(); if(!p){ join(i); rs^=sc(172,0,0,0,0,0,0)*2654435761UL;
+        for(;;){ pi_lock(lk); nap(50000+rnd()%600000); pi_unlock(lk); nap(20000+rnd()%200000);} } pids[npids++]=p; }
+    if(i<4){ long p=fork_(); if(!p){ set_fifo(10+i); rs^=sc(172,0,0,0,0,0,0)*40503UL;
+        for(;;){ pi_lock(lk); nap(10000+rnd()%50000); pi_unlock(lk); nap(100000+rnd()%700000);} } pids[npids++]=p; }
+  }
+}
+#endif
+
+#ifdef PIBUSY
+/* PIBUSY: starve a tiny quota on purpose so the PI holder is asleep (and DELAYED) inside a
+ * throttled cfs_rq when an RT waiter boosts it -> rt_mutex_setprio() on a delayed task. */
+static void pibusy_start(void){
+  int *L=(int*)sc(222,0,4096,3,0x21,-1,0); if((long)L<0&&(long)L>-4096)return;
+  wfile("/sys/fs/cgroup/g3/cpu.max","2000 100000");
+  for(int i=0;i<12;i++){
+    int *lk=&L[i*16];
+    for(int k=0;k<2;k++){ long p=fork_(); if(!p){ join(i); rs^=sc(172,0,0,0,0,0,0)*2654435761UL;
+        for(;;){ pi_lock(lk);
+          for(volatile u64 x=0;x<(150000+rnd()%450000);x++){ }
+          nap(200000+rnd()%800000); pi_unlock(lk); } } pids[npids++]=p; }
+    { long p=fork_(); if(!p){ set_fifo(20+(i%5)); rs^=sc(172,0,0,0,0,0,0)*40503UL;
+        for(;;){ nap(300000+rnd()%2500000); pi_lock(lk); pi_unlock(lk);} } pids[npids++]=p; }
+  }
+}
+#endif
 void _start_c(void){
   mk("/proc"); mk("/sys"); mk("/tmp");
   sc(40,(long)"none",(long)"/proc",(long)"proc",0,0,0);
@@ -49,6 +91,12 @@ void _start_c(void){
       long p=fork_(); if(!p){ join(i); char c; for(;;){ if(sc(63,pf[0],(long)&c,1,0,0,0)<=0)break; sc(64,pb[1],(long)&c,1,0,0,0);} sc(93,0,0,0,0,0,0);} pids[npids++]=p;
       p=fork_(); if(!p){ join(i); char c='x'; for(;;){ sc(64,pf[1],(long)&c,1,0,0,0); if(sc(63,pb[0],(long)&c,1,0,0,0)<=0)break; } sc(93,0,0,0,0,0,0);} pids[npids++]=p; }
   }
+#ifdef PIFUTEX
+  pi_start();
+#endif
+#ifdef PIBUSY
+  pibusy_start();
+#endif
 #ifndef NOMOVE
   { long p=fork_(); if(!p){ for(;;){ int a=rnd()%npids,b=rnd()%12;join(b); (void)a; 
         char pid[24],path[96];utoa(pids[a],pid);int n=0;const char*pre="/sys/fs/cgroup/";for(;pre[n];n++)path[n]=pre[n];int k=0;while(cg[b][k])path[n++]=cg[b][k++];const char*suf="/cgroup.procs";for(k=0;suf[k];k++)path[n++]=suf[k];path[n]=0;wfile(path,pid); nap(500000);} } }

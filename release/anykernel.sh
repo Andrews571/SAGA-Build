@@ -18,6 +18,11 @@ esac
 ZIP_PREFIX="SAGA"
 [ "${ADDON_PROFILE:-}" = "CC_Addons" ] && ZIP_PREFIX="SAGA_CC"
 [ "${ADDON_PROFILE:-}" = "Malachite_Addons" ] && ZIP_PREFIX="Malachite-Kernel"
+# mega_port_test: same family, variant tag gets "+MPT" (Malachite-Kernel-<ver>-<variant>+MPT-R<run>.zip)
+if [ "${ADDON_PROFILE:-}" = "mega_port_test" ]; then
+    ZIP_PREFIX="Malachite-Kernel"
+    ZIP_VARIANT_TAG="${ZIP_VARIANT_TAG}+MPT"
+fi
 ZIP_NAME="${ZIP_PREFIX}-${KERNEL_VERSION}.${SUBLEVEL}-${ZIP_VARIANT_TAG}-R${GITHUB_RUN_NUMBER:-0}.zip"
 export ZIP_NAME
 

@@ -21,7 +21,7 @@
 #   ZIP_DIR          pasta com os SAGA-*.zip / SAGA_CC-*.zip / Malachite-Kernel-*.zip (padrao /tmp/kernels)
 #   LINKS_DIR        (opcional) pasta com os variant-link-*.json; fornece o toolchain (Clang, LTO) ao saga-release.json
 #   SAGA_ASSET_KEEP_PREFIX  true = os assets mantem o prefixo do zip (SAGA_CC-...); padrao false = sempre SAGA-...
-#   ADDON_PROFILE    Default_Addons | CC_Addons | Malachite_Addons
+#   ADDON_PROFILE    Default_Addons | CC_Addons | Malachite_Addons | mega_port_test
 #   ADDONS           lista separada por virgula
 #   RUN_MODE         Release (qualquer outro valor: nao publica)
 #   KERNEL_VERSION   ex: 6.1
@@ -94,6 +94,7 @@ fi
 
 case "${ADDON_PROFILE:-Default_Addons}" in
     CC_Addons)        CHANNEL="experimental" ;;
+    mega_port_test)   CHANNEL="mpt" ;;         # teste: canal e ponteiro proprios (ptr-mpt), nunca toca stable/experimental/malachite
     Malachite_Addons) CHANNEL="malachite" ;;   # canal proprio: nao toca nos ponteiros stable/experimental do app de OTA
     *)                CHANNEL="stable" ;;
 esac

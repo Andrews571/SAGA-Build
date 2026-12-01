@@ -130,7 +130,7 @@ def read_links(links_dir):
 
 def main():
     env = os.environ
-    channel = env.get("CHANNEL") or {"CC_Addons": "experimental", "Malachite_Addons": "malachite"}.get(env.get("ADDON_PROFILE"), "stable")
+    channel = env.get("CHANNEL") or {"CC_Addons": "experimental", "Malachite_Addons": "malachite", "mega_port_test": "mpt"}.get(env.get("ADDON_PROFILE"), "stable")
     repo = env.get("RELEASES_REPO", "Andrews571/SAGA-Releases")
     cwd = env.get("REPO_DIR") or None
     kv = env.get("KERNEL_VERSION", "6.1")

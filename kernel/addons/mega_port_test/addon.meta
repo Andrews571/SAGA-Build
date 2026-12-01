@@ -1,0 +1,12 @@
+# Metadados do addon (ver docs/ADDONS.md). Formato chave=valor, uma por linha.
+name=mega_port_test
+desc=Pacote de backports/fixes pos-6.1 (sched, mm, binder, rcu...) para o preset mega_port_test
+mode=local
+upstream=
+license=GPL-2.0
+track=none
+track_ref=
+track_path=
+seen=
+seen_at=
+notes=patches numerados em patches/; ver docs/MEGA-PORT-TEST.md

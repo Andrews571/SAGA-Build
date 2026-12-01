@@ -1,0 +1,201 @@
+SAGA mega_port_test 0001 - DELAY_DEQUEUE: correcoes pos-6.12 do upstream
+
+Dois bugs conhecidos do DELAY_DEQUEUE (6.12) que o port em eevdf-bore herdou:
+
+1) dequeue_entities() devolvia cedo quando encontrava um cfs_rq throttled,
+   pulando o __block_task() final. Para uma tarefa *atrasada* isso deixa
+   p->on_rq == 1 com a entidade ja fora de toda arvore e ->sched_delayed
+   limpo: a tarefa fica "enfileirada" em lugar nenhum. rt_mutex_setprio()
+   (e ttwu) a retiram uma segunda vez -> WARN em update_entity_lag() e NULL
+   deref em pick_task_fair. Relato: lkml 2509.0/05920 (set/2025, sem merge
+   no momento da analise). A correcao aqui NAO e a do relato (mover o
+   __block_task para finish_delayed_dequeue_entity): mantem-se o desenho da
+   6.12 e os dois pontos de saida passam por um rotulo 'out:' comum que
+   executa o fix-up da tarefa atrasada. A contabilidade do grupo throttled
+   continua intocada (o throttle ja a removeu dos pais).
+
+2) Lag negativo crescendo durante o atraso (mainline 059258b0d424, 7.1; no
+   rb5 o p99.9 do cyclictest foi de 2707 para 1300 us). update_entity_lag()
+   agora guarda o lag no instante em que a tarefa e marcada atrasada, mantem
+   o maximo (menos negativo) enquanto espera e aplica DELAY_ZERO, e devolve
+   se vlag difere do lag vivo (a versao inicial do upstream tinha o sentido
+   do retorno invertido num dos casos; aqui devolve exatamente 'vlag != lag').
+   requeue_delayed_entity() so re-posiciona quando isso e verdadeiro.
+
+Validado: build kernel/sched/fair.o com a config do aparelho; stress QEMU
+(eevdf-bore/qemu-stress) modos 1, 2 e PIFUTEX por 90 s sem WARN/oops. O
+cenario exato do bug 1 (tarefa atrasada dentro de cfs_rq throttled recebendo
+boost de PI) NAO foi reproduzido no harness, nem no kernel sem o patch; a
+correcao se apoia na invariante (todo delayed dequeue termina em
+__block_task) e na ausencia de regressao.
+
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+index 7dbdf859f..a42c9a350 100644
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -714,6 +714,14 @@ u64 avg_vruntime(struct cfs_rq *cfs_rq)
+ 
+ static inline u64 calc_delta_fair(u64 delta, struct sched_entity *se);
+ 
++/*
++ * DELAY_ZERO (6.12): a delayed task must not wake up with *positive* lag, or
++ * the delay would hand out free service. A plain constant, not a SCHED_FEAT:
++ * adding a feature would change the sched_feat_keys/sched_feat_names CRCs
++ * that vendor modules import.
++ */
++#define SAGA_DELAY_ZERO 1
++
+ /*
+  * lag_i = S - s_i = w_i * (V - v_i)
+  *
+@@ -722,9 +730,9 @@ static inline u64 calc_delta_fair(u64 delta, struct sched_entity *se);
+  *
+  *   -r_max < lag < max(r_max, q)
+  */
+-static void update_entity_lag(struct cfs_rq *cfs_rq, struct sched_entity *se)
++static bool update_entity_lag(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ {
+-	s64 lag, limit;
++	s64 lag, limit, vlag;
+ 
+ 	SCHED_WARN_ON(!se->on_rq);
+ 	lag = avg_vruntime(cfs_rq) - se->vruntime;
+@@ -734,7 +742,28 @@ static void update_entity_lag(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ 	if (static_branch_likely(&sched_bore_key))
+ 		limit >>= 1;
+ #endif
+-	se->vlag = clamp(lag, -limit, limit);
++	vlag = clamp(lag, -limit, limit);
++
++	/*
++	 * SAGA fix (mega_port_test, mainline 059258b0d424 + its follow-up):
++	 * delayed dequeue exists to *reduce* the negative lag of a sleeper.
++	 * While it waits, entities that join the queue can move avg_vruntime
++	 * backwards, which makes the sleeper's lag more negative than it was
++	 * when it went to sleep - unfair, and the cause of the long wakeup
++	 * tail. Keep the lag stored when the task was marked delayed unless it
++	 * improved, and drop any positive lag gained meanwhile (DELAY_ZERO).
++	 * Returns true when vlag is NOT the live lag, i.e. the entity has to
++	 * be re-placed if it stays queued.
++	 */
++	if (se->sched_delayed) {
++		/* previous vlag < 0, otherwise @se would not have been delayed */
++		vlag = max(vlag, se->vlag);
++		if (SAGA_DELAY_ZERO)
++			vlag = min(vlag, 0);
++	}
++	se->vlag = vlag;
++
++	return vlag != lag;
+ }
+ 
+ /*
+@@ -5217,12 +5246,6 @@ static __always_inline void return_cfs_rq_runtime(struct cfs_rq *cfs_rq);
+  */
+ unsigned int sysctl_sched_delay_dequeue __read_mostly = 1;
+ 
+-/*
+- * DELAY_ZERO (mainline 6.12): clip positive lag to 0 when a delayed task is
+- * dequeued/woken. A plain constant, not a SCHED_FEAT: adding a feature would
+- * change the sched_feat_keys/sched_feat_names CRCs that vendor modules import.
+- */
+-#define SAGA_DELAY_ZERO 1
+ 
+ static inline void finish_delayed_dequeue_entity(struct sched_entity *se)
+ {
+@@ -5261,6 +5284,8 @@ dequeue_entity(struct cfs_rq *cfs_rq, struct sched_entity *se, int flags)
+ 			if (cfs_rq->next == se)
+ 				cfs_rq->next = NULL;
+ 			update_load_avg(cfs_rq, se, 0);
++			/* remember the lag this sleeper really had, see update_entity_lag() */
++			update_entity_lag(cfs_rq, se);
+ 			se->sched_delayed = 1;
+ 			return false;
+ 		}
+@@ -6471,18 +6496,14 @@ requeue_delayed_entity(struct sched_entity *se)
+ 	SCHED_WARN_ON(!se->sched_delayed);
+ 	SCHED_WARN_ON(!se->on_rq);
+ 
+-	if (SAGA_DELAY_ZERO) {
+-		update_entity_lag(cfs_rq, se);
+-		if (se->vlag > 0) {
+-			cfs_rq->nr_running--;
+-			if (se != cfs_rq->curr)
+-				__dequeue_entity(cfs_rq, se);
+-			se->vlag = 0;
+-			place_entity(cfs_rq, se, 0);
+-			if (se != cfs_rq->curr)
+-				__enqueue_entity(cfs_rq, se);
+-			cfs_rq->nr_running++;
+-		}
++	if (update_entity_lag(cfs_rq, se)) {
++		cfs_rq->nr_running--;
++		if (se != cfs_rq->curr)
++			__dequeue_entity(cfs_rq, se);
++		place_entity(cfs_rq, se, 0);
++		if (se != cfs_rq->curr)
++			__enqueue_entity(cfs_rq, se);
++		cfs_rq->nr_running++;
+ 	}
+ 
+ 	update_load_avg(cfs_rq, se, 0);
+@@ -6619,6 +6640,7 @@ static int dequeue_entities(struct rq *rq, struct sched_entity *se, int flags)
+ 	int idle_h_nr_running = 0;
+ 	int h_nr_running = 0;
+ 	struct cfs_rq *cfs_rq;
++	int ret = 1;
+ 
+ 	if (entity_is_task(se)) {
+ 		p = task_of(se);
+@@ -6643,8 +6665,10 @@ static int dequeue_entities(struct rq *rq, struct sched_entity *se, int flags)
+ 			idle_h_nr_running = h_nr_running;
+ 
+ 		/* end evaluation on encountering a throttled cfs_rq */
+-		if (cfs_rq_throttled(cfs_rq))
+-			return 0;
++		if (cfs_rq_throttled(cfs_rq)) {
++			ret = 0;
++			goto out;
++		}
+ 
+ 		/* Don't dequeue parent if it has other entities besides us */
+ 		if (cfs_rq->load.weight) {
+@@ -6678,8 +6702,10 @@ static int dequeue_entities(struct rq *rq, struct sched_entity *se, int flags)
+ 			idle_h_nr_running = h_nr_running;
+ 
+ 		/* end evaluation on encountering a throttled cfs_rq */
+-		if (cfs_rq_throttled(cfs_rq))
+-			return 0;
++		if (cfs_rq_throttled(cfs_rq)) {
++			ret = 0;
++			goto out;
++		}
+ 	}
+ 
+ 	/* At this point se is NULL and we are at root level*/
+@@ -6689,6 +6715,16 @@ static int dequeue_entities(struct rq *rq, struct sched_entity *se, int flags)
+ 	if (unlikely(!was_sched_idle && sched_idle_rq(rq)))
+ 		rq->next_balance = jiffies;
+ 
++out:
++	/*
++	 * SAGA fix (mega_port_test): a *delayed* task must reach __block_task()
++	 * even when the walk stopped at a throttled cfs_rq. Returning early
++	 * left p->on_rq == 1 with the entity already off every tree and
++	 * ->sched_delayed cleared: the task was "queued" nowhere, and a later
++	 * rt_mutex_setprio()/ttwu dequeued it a second time (NULL deref in
++	 * pick_task_fair). The throttle already removed the group's weight
++	 * from the parents, so only the task-level fix-up is owed here.
++	 */
+ 	if (p && task_delayed) {
+ 		SCHED_WARN_ON(!task_sleep);
+ 		SCHED_WARN_ON(p->on_rq != 1);
+@@ -6704,7 +6740,7 @@ static int dequeue_entities(struct rq *rq, struct sched_entity *se, int flags)
+ 		__block_task(rq, p);
+ 	}
+ 
+-	return 1;
++	return ret;
+ }
+ 
+ /*

@@ -294,3 +294,8 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 | T2 | `permissions: contents: read` em todos os workflows | O `GITHUB_TOKEN` tinha permissões padrão amplas | Bloco `permissions` no topo; `keep-alive` usa `{}` no topo e `actions: read` só no job `list-caches`. Pushes/releases já usavam PAT |
 
 **Verificação:** `git apply --check` em clone limpo, YAML válido, `actionlint` sem novos avisos (44 antes e depois, todos infos antigos de shellcheck), Dry Run do `build.yml` OK.
+
+## M22 — preset `mega_port_test` + addon `mega_port_test` (fase 1)
+- build.yml: nova opção `mega_port_test` (cadeia Malachite + addon, último na cadeia de código); branding `Malachite-SAGA-MPT`, zip `+MPT`, canal `mpt` (release/telegram/changelog ajustados).
+- Patch 0001: fixes de DELAY_DEQUEUE (throttle/__block_task, lag). Detalhes e limites em docs/MEGA-PORT-TEST.md.
+

@@ -64,11 +64,12 @@ on:
           - "nomount"
           - "zeromount"
       addon_profile:
-        description: "Addon Profile (Malachite: EEVDF + BORE 7.0 + DELAY_DEQUEUE + MGLRU + PSI/rmap + ADIOS, zips named Malachite-Kernel, uname Malachite-SAGA | Default: BORE + ADIOS | CC: ADIOS-Clutch + CC Governor + BORE-WARP + Clutch-Signals)"
+        description: "Addon Profile (Malachite: EEVDF + BORE 7.0 + DELAY_DEQUEUE + MGLRU + PSI/rmap + ADIOS, zips named Malachite-Kernel, uname Malachite-SAGA | mega_port_test: Malachite + addon mega_port_test (backports/fixes pos-6.1 em teste; zips Malachite-Kernel-...+MPT, uname Malachite-SAGA-MPT) | Default: BORE + ADIOS | CC: ADIOS-Clutch + CC Governor + BORE-WARP + Clutch-Signals)"
         type: choice
         default: "Malachite_Addons"
         options:
           - "Malachite_Addons"
+          - "mega_port_test"
           - "Default_Addons"
           - "CC_Addons"
       tick_rate:
@@ -260,16 +261,20 @@ jobs:
           # in every profile, right after mglru.
           SCHED_ADDON="bore"
           PROFILE_MGLRU=""
+          PROFILE_MEGA=""
           if [ "${ADDON_PROFILE}" = "CC_Addons" ]; then
             PROFILE_ADDONS="bore-warp,clutch-signals,adios-clutch,cc-governor"
-          elif [ "${ADDON_PROFILE}" = "Malachite_Addons" ]; then
+          elif [ "${ADDON_PROFILE}" = "Malachite_Addons" ] || [ "${ADDON_PROFILE}" = "mega_port_test" ]; then
             SCHED_ADDON="eevdf-bore"
             PROFILE_ADDONS="adios"
             PROFILE_MGLRU="mglru,"
+            # mega_port_test = the Malachite chain + the backport pack, applied LAST in the
+            # kernel-code chain (after mglru/le9uo/kcompressd, whose files it also touches).
+            [ "${ADDON_PROFILE}" = "mega_port_test" ] && PROFILE_MEGA="mega_port_test,"
           else
             PROFILE_ADDONS="adios"
           fi
-          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}le9uo,kcompressd,${ADDON_ZRAM_IR}"
+          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}le9uo,kcompressd,${PROFILE_MEGA}${ADDON_ZRAM_IR}"
           echo "addons=${ADDONS}" >> $GITHUB_OUTPUT
           # "/" -> "-" so this is safe to use as a filesystem path component
           # (cache asset filenames) wherever ref_name is needed downstream.
@@ -351,7 +356,7 @@ jobs:
       CCACHE_MAXSIZE:              ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
       # Runner disk cleanup (setup/runner_prep.sh). Change WITHOUT a commit via
       # Settings > Variables > Actions: FREE_DISK_LEVEL = none | lean | full, DISK_NEED_GB.
-      ADDON_PROFILE:               ${{ inputs.addon_profile }}   # CC_Addons => SAGA_CC-..., Malachite_Addons => Malachite-Kernel-...
+      ADDON_PROFILE:               ${{ inputs.addon_profile }}   # CC_Addons => SAGA_CC-..., Malachite_Addons => Malachite-Kernel-..., mega_port_test => Malachite-Kernel-...+MPT
       FREE_DISK_LEVEL:             ${{ vars.FREE_DISK_LEVEL || 'lean' }}
       DISK_NEED_GB:                ${{ vars.DISK_NEED_GB || '30' }}
 
