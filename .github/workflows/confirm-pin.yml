@@ -1,0 +1,77 @@
+name: "✅ Confirmar pin (resultado do boot)"
+run-name: "✅ ${{ inputs.resultado }} — ${{ inputs.alvo }} (kernel ${{ inputs.kernel_version }})"
+
+# Única porta pra um gerenciador virar ESTÁVEL. O Pin Scout só prova que o
+# candidato COMPILA; aqui você registra o que aconteceu no aparelho:
+#
+#   1. Builde com `pin_source = candidate` (build.yml, run_mode Build) — o zip
+#      sai com o candidato pendente do gerenciador.
+#   2. Flashe e veja se bota.
+#   3. Rode este workflow:
+#        boot-ok    candidato vira estável (o antigo vai pro histórico)
+#        boot-fail  candidato vai pra lista de ruins
+#        rollback   o estável atual falhou no device: volta pro anterior
+#
+# Lógica em kernel/checkpoint/confirm_pin.sh. Detalhes: docs/PIN-SCOUT.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: "O que você testou no aparelho (o par gerenciador+SuSFS vai junto)"
+        type: choice
+        default: "resukisu"
+        options:
+          - "resukisu"
+          - "sukisu_builtin"
+          - "sukisu"
+          - "ksunext_susfs_fork"
+          - "ksunext"
+      resultado:
+        description: "Resultado do boot"
+        type: choice
+        default: "boot-ok"
+        options:
+          - "boot-ok"
+          - "boot-fail"
+          - "rollback"
+      nota:
+        description: "Observação (opcional): o que você testou, o que quebrou"
+        type: string
+        default: ""
+      kernel_version:
+        description: "Kernel Version"
+        type: choice
+        default: "6.1"
+        options:
+          - "6.1"
+
+permissions:
+  contents: read
+
+# Escritas no manifest.json em fila (nunca em paralelo com outro veredito).
+concurrency:
+  group: manifest-write
+  cancel-in-progress: false
+
+jobs:
+  confirm:
+    name: "Registrar veredito do boot"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # O push usa o PERSONAL_TOKEN na URL (manifest_io.sh); credenciais
+          # persistidas do checkout atrapalham (403 github-actions[bot]).
+          persist-credentials: false
+
+      - name: "Confirmar"
+        env:
+          PERSONAL_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+          KERNEL_VERSION: ${{ inputs.kernel_version }}
+          CONFIRM_TARGET: ${{ inputs.alvo }}
+          CONFIRM_RESULT: ${{ inputs.resultado }}
+          CONFIRM_NOTE: ${{ inputs.nota }}
+        run: bash "$GITHUB_WORKSPACE/kernel/checkpoint/confirm_pin.sh"

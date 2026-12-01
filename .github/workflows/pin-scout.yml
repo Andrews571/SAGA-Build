@@ -1,18 +1,19 @@
 name: "🔭 Pin Scout (upstream candidate check)"
 
-# Only job of this workflow: keep manifest.json's "good" pins fresh by
-# testing new upstream commits, on a schedule — completely decoupled
-# from build.yml's manual dispatches. Manual patch-testing runs
-# (governor/mglru/adios-topapp/etc.) never touch an unverified
-# candidate again unless someone explicitly flips test_candidates=true
-# by hand in build.yml's own dispatch form.
+# Único trabalho deste workflow: achar versões novas dos gerenciadores root/SuSFS
+# (release estável dos devs ou ponta da branch, conforme o canal de cada
+# componente — kernel/checkpoint/components.sh) e CARREGAR como `candidate` no
+# manifest.json as que compilam. Compilar NÃO promove nada: o candidato só vira
+# estável (`good`) depois que você testa o boot e roda o workflow
+# "✅ Confirmar pin". Fica totalmente separado dos dispatches manuais do
+# build.yml: testes de addon/patch usam sempre o último estável confirmado,
+# a menos que alguém ligue test_candidates à mão.
 #
-# How it works: this workflow doesn't reimplement scout.sh/engine.sh at
-# all — it just triggers build.yml the same way a human clicking "Run
-# workflow" would, via the REST API, with run_mode="Warm Run" (compile
-# check only, no artifact, no release-channel post) and
-# test_candidates=true. All the actual candidate-resolution/promotion
-# logic stays in scout.sh + engine.sh, single source of truth.
+# Como funciona: este workflow não reimplementa o scout.sh/engine.sh — só
+# dispara o build.yml como um clique humano em "Run workflow" (via API) com
+# run_mode="Warm Run" (só compila, sem artefato nem post) e
+# test_candidates=true. Toda a lógica de decisão fica no scout.sh + engine.sh.
+# Detalhes: docs/PIN-SCOUT.md.
 
 on:
   schedule:

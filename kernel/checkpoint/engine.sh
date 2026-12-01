@@ -1,19 +1,34 @@
 #!/usr/bin/env bash
 # ======================================================
-# 🛡️ Engine — checkpoint save/hold (promote or blacklist)
+# 🛡️ Engine — veredito do build (candidato / ruim / sem culpa)
 # ======================================================
-# Runs after the build step (always, even on failure).
+# Roda depois do build (sempre, mesmo em falha). Regras novas:
 #
-# - Candidate succeeded  -> promote it: manifest's "good" becomes this SHA.
-# - Candidate failed     -> blacklist it: append to "bad", "good" untouched
-#                           (this IS the rollback — nothing else changes).
-# - No candidate was used this run -> nothing to do.
+#  - Build OK de um candidato  -> grava `.<chave>.candidate` ({sha, tag, canal,
+#    run, data}). NUNCA mexe em `good`: compilar não prova que dá boot. A
+#    promoção a estável só acontece via confirm-pin (workflow) depois que você
+#    flashar e confirmar o boot.
+#  - Build com falha           -> classifica ANTES de culpar alguém:
+#        manager  erro na integração do gerenciador ou em arquivo dele/SuSFS
+#                 -> `bad` + issue (o único caso que bloqueia o ref)
+#        kernel   erro no core/addons ou em arquivo do kernel fora da área do
+#                 gerenciador (ex.: drivers/firmware/arm_scmi) -> NÃO culpa o
+#                 gerenciador; marca `suspect` pra o cron não retestar em loop
+#        infra    rede/ref inexistente ao baixar o gerenciador (ksu_fetch.sh)
+#                 -> não culpa ninguém, sem `suspect` (tenta de novo no cron)
+#        unknown  sem evidência (ou arquivo tocado pelos hooks KSU/SuSFS, onde
+#                 só o controle VANILLA desempata) -> `suspect`, sem `bad`
+#  - Run cancelado             -> nenhum veredito.
 #
-# Matrix jobs (RESUKISU / SUKISU) run in parallel and may both try to
-# write manifest.json at the same time, so every write goes through a
-# fetch-rebase-push retry loop instead of a single commit+push.
+# Em TODA falha (com ou sem candidato) o diagnóstico vai pro resumo do run
+# ($GITHUB_STEP_SUMMARY) — é a resposta pra "o erro é do addon ou do gerenciador?".
 #
-# Args: <build outcome: "success" | "failure"> <space-separated component keys to check, e.g. "resukisu susfs">
+# Jobs da matriz rodam em paralelo e podem escrever o manifest.json ao mesmo
+# tempo, então toda escrita passa por um loop fetch-rebase-push com retry.
+#
+# Args: <resultado do build: success | failure | cancelled> <chaves dos componentes, ex.: "resukisu susfs_resukisu">
+# Env : COOKING_LOG (log do build.sh, gravado pelo tee do build.yml),
+#       CHECKPOINT_LOCAL_ONLY=true (testes locais: só aplica o jq no manifest, sem git)
 
 set -eo pipefail
 
@@ -27,104 +42,136 @@ COMPONENTS=("$@")
 
 [ -n "${KERNEL_VERSION:-}" ] || error "checkpoint: KERNEL_VERSION not set"
 MANIFEST_REL="kernel/$(resolve_android_version)-${KERNEL_VERSION}-lts/manifest.json"
+# shellcheck disable=SC2034  # MANIFEST/MANIFEST_REL/LOCAL_ONLY são lidos por manifest_io.sh (source)
 MANIFEST="${SAGA_PATCH_DIR}/${MANIFEST_REL}"
 
-# T22: a failed build because a patch no longer applies gets its own issue
-# (what failed + rejected hunks), whether or not a candidate ref was used.
+LOCAL_ONLY="${CHECKPOINT_LOCAL_ONLY:-false}"
+COOK_LOG="${COOKING_LOG:-}"
+SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
+VARIANT_LABEL="${MX_KERNEL_VARIANT:-?}"
+# if (e não `[ ] && echo` dentro de $(...)): com `set -e`, o status 1 do teste
+# derrubaria o script numa atribuição quando a variante não tem SuSFS.
+if [ "${MX_SUSFS:-false}" = "true" ]; then VARIANT_LABEL+="+SUSFS"; fi
+
+# ------------------------------------------------------
+# Run cancelado: sem veredito (antes o cancelamento contava como falha e
+# podia blacklistar um candidato que nem terminou de compilar).
+# ------------------------------------------------------
+case "$BUILD_OUTCOME" in
+    cancelled|skipped)
+        log "checkpoint: run ${BUILD_OUTCOME} — nenhum veredito, manifest intocado"
+        echo "### 🧭 Checkpoint — ${VARIANT_LABEL}: run ${BUILD_OUTCOME}, nenhum veredito" >> "$SUMMARY"
+        exit 0
+        ;;
+esac
+
+# T22: build que falhou porque um patch não aplica vira issue própria
+# (o que falhou + hunks rejeitados), com ou sem ref candidato.
+# shellcheck source=/dev/null
 source "${SAGA_PATCH_DIR}/kernel/checkpoint/patch_issue.sh"
 [ "$BUILD_OUTCOME" = "failure" ] && { report_patch_failure || true; }
 
-any_candidate_used="false"
+# Componentes deste job em cada situação
+CAND_KEYS=()
+PINTEST_KEYS=()
 for key in "${COMPONENTS[@]}"; do
     prefix="${key^^}"
-    candidate_var="CANDIDATE_${prefix}"
-    [ "${!candidate_var:-false}" = "true" ] && any_candidate_used="true"
+    c="CANDIDATE_${prefix}"; p="PINTEST_${prefix}"
+    [ "${!c:-false}" = "true" ] && CAND_KEYS+=("$key")
+    [ "${!p:-false}" = "true" ] && PINTEST_KEYS+=("$key")
 done
 
-if [ "$any_candidate_used" = "false" ]; then
-    log "checkpoint: no candidate ref used this run — nothing to update"
-    exit 0
-fi
+# ------------------------------------------------------
+# Classificação da falha  ->  "classe|evidência"
+# ------------------------------------------------------
+# Falhas de rede/clone que NÃO são culpa do ref
+INFRA_RE='unable to read tree|Could not resolve host|Failed to connect to|RPC failed|early EOF|remote end hung up|Connection timed out|Connection reset by peer|GnuTLS recv error|The requested URL returned error: (429|5[0-9][0-9])|fatal: unable to access'
+# Erro de compile/link em área que é do gerenciador/SuSFS (evidência forte)
+MANAGER_RE='drivers/kernelsu|/KernelSU|KernelSU-Next|SukiSU|ReSukiSU|susfs|ksu_|fake_(state|status)'
+# Arquivos do kernel que os hooks do KSU/SuSFS modificam: um erro aqui PODE ser
+# do patch ou do próprio kernel — só o controle VANILLA desempata
+HOOKFILES_RE='fs/(namespace|stat|open|exec|readdir|statfs|d_path|devpts/inode)\.c|fs/proc/|kernel/(sys|reboot|seccomp)\.c|security/selinux/'
 
-[ -n "${PERSONAL_TOKEN:-}" ] || error "checkpoint: PERSONAL_TOKEN not set — cannot push manifest update"
-
-git config --global user.name  "SAGA-bot"
-git config --global user.email "saga-bot@users.noreply.github.com"
-
-# The github-actions[bot]/403 push failure is fixed in build.yml's
-# Start-Build checkout step (persist-credentials: false), not here.
-# actions/checkout v6+ persists its injected auth header via a global
-# `includeIf.gitdir` config pointing at a file under $RUNNER_TEMP, rather
-# than this repo's local .git/config — so an unset targeting
-# http.https://github.com/.extraheader here has no effect; the fix has
-# to happen at the checkout step itself. See actions/checkout's v6
-# changelog/issue tracker (PR "Persist creds to a separate file").
-REMOTE="https://x-access-token:${PERSONAL_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-
-# Applies one jq patch to manifest.json on top of the latest main and
-# pushes, retrying on a fast-forward conflict from a concurrent matrix job.
-apply_and_push() {
-    local jq_patch="$1" commit_msg="$2"
-    local attempt=1 max_attempts=5
-
-    while [ "$attempt" -le "$max_attempts" ]; do
-        run_quiet git fetch "$REMOTE" main
-        # Must actually move local HEAD to FETCH_HEAD before committing —
-        # git fetch alone doesn't. Without this, every retry re-commits on
-        # top of the same stale parent, so a real conflict (a concurrent
-        # matrix job's push) fails identically on every attempt and this
-        # loop can never actually recover (confirmed with a real two-clone
-        # repro before landing this fix: 0/5 attempts succeeded without
-        # this line, 1/1 with it). workspace/ is gitignored, so this
-        # doesn't touch the in-progress kernel source tree.
-        git reset -q --hard FETCH_HEAD
-
-        # First-ever checkpoint write for this kernel version: the file
-        # (and its folder) won't exist in the repo yet. That's normal, not
-        # an error — bootstrap an empty object so jq has something to patch.
-        mkdir -p "$(dirname "$MANIFEST")"
-        [ -f "$MANIFEST" ] || echo '{}' > "$MANIFEST"
-
-        jq "$jq_patch" "$MANIFEST" > "${MANIFEST}.tmp" && mv "${MANIFEST}.tmp" "$MANIFEST"
-
-        # T19: keep docs/PINS.md in sync, inside the same commit (best effort).
-        if bash "${SAGA_PATCH_DIR}/kernel/checkpoint/pins_doc.sh" > "${SAGA_PATCH_DIR}/docs/PINS.md.tmp" 2>/dev/null; then
-            mv "${SAGA_PATCH_DIR}/docs/PINS.md.tmp" "${SAGA_PATCH_DIR}/docs/PINS.md"
-        else
-            rm -f "${SAGA_PATCH_DIR}/docs/PINS.md.tmp"
-        fi
-
-        (
-            git add "$MANIFEST_REL" docs/PINS.md 2>/dev/null || git add "$MANIFEST_REL"
-            git commit -q -m "$commit_msg" 2>/dev/null || { echo "nothing to commit"; exit 0; }
-            git push "$REMOTE" "HEAD:main"
-        ) && return 0
-
-        warn "checkpoint: push conflict (attempt ${attempt}/${max_attempts}) — retrying..."
-        attempt=$(( attempt + 1 ))
-        sleep $(( RANDOM % 5 + 2 ))
-    done
-
-    error "checkpoint: failed to push manifest update after ${max_attempts} attempts"
+# Primeira linha do log que casa com o regex, sem ANSI/timestamp, cortada
+first_match() {
+    [ -n "$COOK_LOG" ] && [ -f "$COOK_LOG" ] || return 0
+    grep -a -m1 -E "$1" "$COOK_LOG" 2>/dev/null \
+        | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //' | cut -c1-230 || true
 }
 
-# Opens (or leaves open) a GitHub Issue for a broken upstream component,
-# de-duplicated by a stable title so repeated failed re-tests don't spam.
+classify_failure() {
+    local ev
+
+    if [ "${KSU_FAIL_CLASS:-}" = "infra" ]; then
+        echo "infra|${KSU_FAIL_MSG:-falha ao obter o gerenciador}"; return
+    fi
+    ev=$(first_match "$INFRA_RE")
+    if [ -n "$ev" ]; then echo "infra|${ev}"; return; fi
+
+    # Estágio (marcadores de build.sh via mark_stage_ok): falha antes de
+    # CHECKPOINT_VARIANT_OK = no run_variant, onde o ref é aplicado.
+    if [ "${CHECKPOINT_VARIANT_OK:-false}" != "true" ]; then
+        ev=$(first_match '\[ERROR\]')
+        echo "manager|falhou na integração do gerenciador (run_variant): ${ev:-sem detalhe no log}"; return
+    fi
+    if [ "${CHECKPOINT_ADDONS_OK:-false}" != "true" ]; then
+        ev=$(first_match '\[ERROR\]')
+        echo "kernel|falhou no core/addons, antes do compile: ${ev:-sem detalhe no log}"; return
+    fi
+    if [ "${CHECKPOINT_BUILD_OK:-false}" = "true" ]; then
+        ev=$(first_match '\[ERROR\]')
+        echo "kernel|o compile passou; falhou depois (pós-build/empacotamento): ${ev:-sem detalhe no log}"; return
+    fi
+
+    # Estágio de compile/link: onde está o PRIMEIRO erro?
+    ev=$(first_match ': error:|ld\.lld: error')
+    if [ -z "$ev" ]; then
+        echo "unknown|o compile falhou sem um erro identificável no log"; return
+    fi
+    if echo "$ev" | grep -qE "$MANAGER_RE"; then
+        echo "manager|erro de compile/link em área do gerenciador/SuSFS: ${ev}"; return
+    fi
+    if echo "$ev" | grep -qE "$HOOKFILES_RE"; then
+        echo "unknown|erro em arquivo que os hooks KSU/SuSFS modificam (compare com o VANILLA): ${ev}"; return
+    fi
+    echo "kernel|erro de compile fora da área do gerenciador: ${ev}"
+}
+
+class_label() {
+    case "$1" in
+        manager) echo "🔴 gerenciador/SuSFS (o ref é o suspeito)" ;;
+        kernel)  echo "🟠 kernel/addons — NÃO é do gerenciador" ;;
+        infra)   echo "🟡 infra (rede/ref inexistente) — o ref não é culpado" ;;
+        *)       echo "⚪ indeterminado — ninguém é culpado automaticamente" ;;
+    esac
+}
+
+# ------------------------------------------------------
+# Escrita no manifest (fetch-rebase-push com retry) — kernel/checkpoint/manifest_io.sh
+# ------------------------------------------------------
+# shellcheck source=/dev/null
+source "${SAGA_PATCH_DIR}/kernel/checkpoint/manifest_io.sh"
+manifest_git_setup
+
+# Abre (ou comenta) uma issue pra componente quebrado, deduplicada por título.
 file_issue() {
-    local key="$1" ref="$2"
+    local key="$1" ref="$2" evidence="$3"
+    [ "$LOCAL_ONLY" = "true" ] && return 0
+    command -v gh >/dev/null 2>&1 || return 0
     local title="🔴 Upstream build failure: ${key} (${KERNEL_VERSION})"
     local existing
     existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"${title}\"" --json number --jq '.[0].number' 2>/dev/null || true)
 
-    local body="Latest upstream commit \`${ref}\` for **${key}** failed to build (run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}).
+    local body="O ref \`${ref}\` de **${key}** falhou por culpa provável do gerenciador/SuSFS (run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}).
 
-Still pinned to the last known-good commit — no action needed unless you want to investigate upstream. This issue will auto-close once a build succeeds again for ${key}."
+Evidência: \`${evidence}\`
+
+O estável continua o último confirmado em boot — nada a fazer a menos que queira investigar o upstream. Esta issue fecha sozinha quando um novo candidato de ${key} compilar."
 
     if [ -n "$existing" ] && [ "$existing" != "null" ]; then
         gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body" || warn "file_issue: couldn't comment on existing issue #${existing}"
     else
-        # gh issue create fails outright (no issue at all) if the label
-        # doesn't already exist in the repo — create it first, idempotently.
+        # gh issue create falha sem a label existir — cria antes, idempotente.
         gh label create "upstream-broken" --repo "$GITHUB_REPOSITORY" \
             --color "d73a4a" --description "Auto-filed: an upstream pin candidate failed to build" \
             2>/dev/null || true
@@ -134,59 +181,93 @@ Still pinned to the last known-good commit — no action needed unless you want 
 
 close_issue_if_open() {
     local key="$1"
+    [ "$LOCAL_ONLY" = "true" ] && return 0
+    command -v gh >/dev/null 2>&1 || return 0
     local title="🔴 Upstream build failure: ${key} (${KERNEL_VERSION})"
     local existing
     existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"${title}\"" --json number --jq '.[0].number' 2>/dev/null || true)
     [ -n "$existing" ] && [ "$existing" != "null" ] && \
-        gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "✅ Build succeeded again — pin promoted to a new known-good commit." 2>/dev/null || true
+        gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "✅ Um novo candidato de ${key} compilou (ainda precisa de confirmação de boot via confirm-pin)." 2>/dev/null || true
 }
 
-for key in "${COMPONENTS[@]}"; do
-    prefix="${key^^}"
-    candidate_var="CANDIDATE_${prefix}"
-    [ "${!candidate_var:-false}" = "true" ] || continue
+TODAY=$(date -u +%Y-%m-%d)
+RUN_ID="${GITHUB_RUN_ID:-local}"
 
-    ref_var="${prefix}_REF"
-    ref="${!ref_var}"
+# ------------------------------------------------------
+# SUCESSO
+# ------------------------------------------------------
+if [ "$BUILD_OUTCOME" = "success" ]; then
+    {
+        echo "### 🧭 Checkpoint — ${VARIANT_LABEL}: build OK"
+        for key in "${PINTEST_KEYS[@]}"; do
+            ref_var="${key^^}_REF"
+            echo "- 🧪 \`${key}\` (candidato \`${!ref_var:0:12}\`) compilou no teste de boot. **Flashe o zip e rode o workflow \"Confirmar pin\"** com o resultado do boot."
+        done
+    } >> "$SUMMARY"
 
-    if [ "$BUILD_OUTCOME" = "success" ]; then
-        log "checkpoint: promoting ${key} pin to ${ref:0:12} (kernel ${KERNEL_VERSION})"
-        apply_and_push ".${key}.good = \"${ref}\" | .${key}.bad -= [\"${ref}\"] | .${key}.verified = {run: \"${GITHUB_RUN_ID}\", at: \"$(date -u +%Y-%m-%d)\"}" "chore: bump ${key} pin to ${ref:0:12} for kernel ${KERNEL_VERSION} (verified via run ${GITHUB_RUN_ID})"
+    for key in "${CAND_KEYS[@]}"; do
+        prefix="${key^^}"
+        ref_var="${prefix}_REF";     ref="${!ref_var}"
+        lab_var="CANDLABEL_${prefix}"; chan_var="CANDCHAN_${prefix}"
+        log "checkpoint: ${key} candidato ${ref:0:12} compilou — gravado como CANDIDATO (estável só depois do boot confirmado)"
+        apply_and_push \
+            '.[$k].candidate = {sha: $sha, tag: $tag, channel: $chan, run: $run, at: $at} | .[$k].bad = ((.[$k].bad // []) - [$sha]) | del(.[$k].suspect)' \
+            "chore: candidate ${key} ${ref:0:12} built OK for kernel ${KERNEL_VERSION}, awaiting boot confirmation (run ${RUN_ID})" \
+            --arg k "$key" --arg sha "$ref" --arg tag "${!lab_var:-}" --arg chan "${!chan_var:-}" --arg run "$RUN_ID" --arg at "$TODAY"
         close_issue_if_open "$key"
-        continue
-    fi
+        echo "- ✅ \`${key}\`: candidato \`${ref:0:12}\` ${!lab_var:+(${!lab_var}) }compilou → **aguardando confirmação de boot** (workflow \"Confirmar pin\")." >> "$SUMMARY"
+    done
+    exit 0
+fi
 
-    # Failure. build.sh's main() only sets these two markers via
-    # mark_stage_ok() once the corresponding stage actually finishes (see
-    # functions.sh) — `set -e` means a stage that fails never reaches its
-    # own marker, so their presence tells us which stage the failure was in
-    # without engine.sh needing any of build.sh's internal state.
-    #
-    # - CHECKPOINT_VARIANT_OK missing -> failed at/before run_variant,
-    #   which is exactly where this candidate ref gets applied -> blame it.
-    # - CHECKPOINT_VARIANT_OK present but CHECKPOINT_ADDONS_OK missing ->
-    #   failed in run_core or run_addons, both unrelated to the KSU-fork/
-    #   SuSFS candidate this component tracks -> leave the pin alone.
-    # - CHECKPOINT_ADDONS_OK present but CHECKPOINT_BUILD_OK missing ->
-    #   failed in run_build itself (the actual compile), which the
-    #   candidate patch can absolutely still be the cause of -> blame it,
-    #   same as a run_variant-stage failure.
-    # - CHECKPOINT_BUILD_OK present -> the compile itself succeeded, so
-    #   the failure happened afterwards, in run_postbuild or run_release
-    #   (e.g. an addon's postbuild LKM step, packaging, Telegram notify)
-    #   -> unrelated to this candidate -> leave the pin alone, same
-    #   reasoning as the run_core/run_addons case above.
-    if [ "${CHECKPOINT_VARIANT_OK:-false}" = "true" ] && [ "${CHECKPOINT_ADDONS_OK:-false}" != "true" ]; then
-        log "checkpoint: ${key} candidate ${ref:0:12} left untouched — build failed in an unrelated stage (run_core/run_addons), not in run_variant/run_build (kernel ${KERNEL_VERSION})"
-        continue
-    fi
+# ------------------------------------------------------
+# FALHA
+# ------------------------------------------------------
+IFS='|' read -r FAIL_CLASS FAIL_EVIDENCE <<<"$(classify_failure)"
+log "checkpoint: falha classificada como '${FAIL_CLASS}' — ${FAIL_EVIDENCE}"
 
-    if [ "${CHECKPOINT_BUILD_OK:-false}" = "true" ]; then
-        log "checkpoint: ${key} candidate ${ref:0:12} left untouched — compile succeeded (CHECKPOINT_BUILD_OK set), failure happened in run_postbuild/run_release, unrelated to this candidate (kernel ${KERNEL_VERSION})"
-        continue
-    fi
+{
+    echo "### 🧭 Diagnóstico — ${VARIANT_LABEL}"
+    echo "| Resultado | Classe | Evidência |"
+    echo "|---|---|---|"
+    echo "| ❌ build falhou | $(class_label "$FAIL_CLASS") | \`${FAIL_EVIDENCE//|/\\|}\` |"
+    echo
+} >> "$SUMMARY"
 
-    warn "checkpoint: blacklisting ${key} candidate ${ref:0:12} (build failed, kernel ${KERNEL_VERSION})"
-    apply_and_push ".${key}.bad |= (. + [\"${ref}\"] | unique)" "chore: mark ${key} candidate ${ref:0:12} as known-bad for kernel ${KERNEL_VERSION} (run ${GITHUB_RUN_ID})"
-    file_issue "$key" "$ref"
+if [ "${#CAND_KEYS[@]}" -eq 0 ]; then
+    log "checkpoint: nenhum ref candidato neste run — só diagnóstico, manifest intocado"
+    exit 0
+fi
+
+for key in "${CAND_KEYS[@]}"; do
+    prefix="${key^^}"
+    ref_var="${prefix}_REF"; ref="${!ref_var}"
+
+    case "$FAIL_CLASS" in
+        manager)
+            warn "checkpoint: bloqueando ${key} ${ref:0:12} (falha do gerenciador, kernel ${KERNEL_VERSION})"
+            apply_and_push \
+                '.[$k].bad = (((.[$k].bad // []) + [$sha]) | unique) | if ((.[$k].candidate.sha // "") == $sha) then del(.[$k].candidate) else . end' \
+                "chore: mark ${key} candidate ${ref:0:12} as known-bad for kernel ${KERNEL_VERSION} (run ${RUN_ID})" \
+                --arg k "$key" --arg sha "$ref"
+            file_issue "$key" "$ref" "$FAIL_EVIDENCE"
+            echo "- 🚫 \`${key}\` \`${ref:0:12}\` → lista de ruins." >> "$SUMMARY"
+            ;;
+        infra)
+            log "checkpoint: ${key} ${ref:0:12} intocado — falha de infra, o cron tenta de novo"
+            echo "- ⏭️ \`${key}\` \`${ref:0:12}\` intocado (infra; será retestado)." >> "$SUMMARY"
+            ;;
+        *)
+            # kernel / unknown: ninguém é bloqueado, mas marca `suspect` pra o
+            # cron não rebuildar o mesmo ref de 6 em 6 horas enquanto o motivo
+            # não for resolvido. O scout.sh ignora `suspect` (um run manual ou
+            # forçado testa mesmo assim); só o pré-check do cron respeita.
+            log "checkpoint: ${key} ${ref:0:12} NÃO bloqueado (${FAIL_CLASS}) — marcado como suspeito sem culpa"
+            apply_and_push \
+                '.[$k].suspect = {sha: $sha, class: $class, run: $run, at: $at}' \
+                "chore: flag ${key} candidate ${ref:0:12} as suspect (${FAIL_CLASS}, not blamed) for kernel ${KERNEL_VERSION} (run ${RUN_ID})" \
+                --arg k "$key" --arg sha "$ref" --arg class "$FAIL_CLASS" --arg run "$RUN_ID" --arg at "$TODAY"
+            echo "- ⏸️ \`${key}\` \`${ref:0:12}\` não bloqueado; o cron só retesta quando o upstream mudar (ou com \`force\`)." >> "$SUMMARY"
+            ;;
+    esac
 done
