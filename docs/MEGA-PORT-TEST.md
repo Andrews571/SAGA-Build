@@ -12,7 +12,10 @@ Preset do `build.yml` (`addon_profile = mega_port_test`) = cadeia Malachite (eev
 - `wake_affine_idle` com nr_running de delayed: contador por-CPU desvia com migração/SAVE/RESTORE; heurística só no root raramente acerta sob cgroups.
 - Segunda versão "sem EEVDF": nenhum escalonador do mainline até 7.x é melhor que EEVDF; não há variante a gerar.
 
+- **Governor padrão schedutil:** já é o default do 6.1 em ARM64 (`drivers/cpufreq/Kconfig`: `default CPU_FREQ_DEFAULT_GOV_SCHEDUTIL if ARM64`). Nada a portar; quem troca o governor em runtime é o userspace/HAL do ColorOS.
+- **TLB batching arm64 (ARCH_WANT_BATCHED_UNMAP_TLB_FLUSH):** habilitar faz `task_struct.tlb_ubc` (e `mm_struct.tlb_flush_batched`) crescerem, alterando o layout vistos pelos módulos MediaTek => quebra de KMI/CRC. Só viável com reaproveitamento de slot ANDROID_KABI, o que não existe nesses pontos. Descartado nesta fase.
+
 ## Pendente (fases seguintes)
-TLB batching arm64 (slots KABI), binder alloc spinlock, synchronize_rcu, micro-otimizações do sched, governor default, rwsem por threadgroup (cgroup), pipe prealloc, pid lock, zs_free, filemap batching; MGLRU (série Kairui 7.2 + Baolin exec-promote) com resolução de conflito com le9uo/mglru atual.
+binder alloc spinlock, synchronize_rcu, micro-otimizações do sched, governor default, rwsem por threadgroup (cgroup), pipe prealloc, pid lock, zs_free, filemap batching; MGLRU (série Kairui 7.2 + Baolin exec-promote) com resolução de conflito com le9uo/mglru atual.
 
 Cada patch: `patch --fuzz=0`, idempotente, compilado, checado contra KMI/CRC, e só entra se aplicar em 6.1.190 e upgrade-193.
