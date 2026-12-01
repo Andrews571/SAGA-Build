@@ -19,7 +19,10 @@ Preset do `build.yml` (`addon_profile = mega_port_test`) = cadeia Malachite (eev
 - **Baolin Wang, promover executáveis (MGLRU):** no upstream (`folio_update_gen`) uma folio só é promovida na primeira passada se `referenced`/`workingset` OU for exec file; o exec entra como exceção a essa regra. No nosso 6.1 `folio_update_gen()` promove SEMPRE a folio acessada via page table (sem o requisito de `referenced`), logo exec files já são promovidos na primeira passada. Port seria no-op: nada a aplicar.
 - **zs_free / pid lock:** o ACK 6.1 usa `pool->lock` único (zsmalloc) e o upstream 6.12 voltou a lock por classe + `migrate_lock`, ou seja, não é evolução direta; o `pidmap_lock` do 6.1 é idêntico em estrutura ao 6.12. Sem ganho claro e sem verificação possível, descartados.
 
-## Pendente (fases seguintes)
-`synchronize_rcu`, micro-otimizações do sched, pipe prealloc, filemap batching; MGLRU (série Kairui 7.2) com resolução de conflito com le9uo/mglru atual.
+- **pipe_write sem spinlock (6.5+):** o 6.1 ainda pega `rd_wait.lock` para avançar `head`; o upstream tirou isso junto com mudanças em `pipe_read`/`pipe_poll` (acquire/release). Mexe em semântica de sincronização sutil e o ganho é para workloads de pipe (shell, build), não para binder; baixo valor no Android vs. risco. Não aplicado.
+- **Série MGLRU do Kairui (7.2):** não portada. (1) `struct lru_gen_folio` (dentro de `pglist_data`, KMI) já difere do upstream atual (`protected[...][MAX_NR_TIERS-1]` vs `[MAX_NR_TIERS]`, KABI_RESERVE); (2) o 6.1 está em MGLRU "estilo 6.1" (ex.: `folio_update_gen` sem as regras de referenced/workingset), então a série depende de ~1 ano de refatorações intermediárias (6.2-7.1) que não estão aqui; (3) não consigo obter os diffs da série neste sandbox (patch URLs do GitHub bloqueados, só arquivos em tags), e reescrever o reclaim loop a partir de descrição sem o diff e sem teste em aparelho seria chute. Fica como item de pesquisa separado, não neste addon.
+
+## Pendente
+Triar ainda, com critério idêntico (diff contra v6.12, KMI, teste): `synchronize_rcu`, micro-otimizações do sched, filemap batching.
 
 Cada patch: `patch --fuzz=0`, idempotente, compilado, checado contra KMI/CRC, e só entra se aplicar em 6.1.190 e upgrade-193.
