@@ -42,7 +42,7 @@ static long clone_thread(void (*fn)(void), void *stk_top){
 static void fio_reader(void){ volatile char sink; for(;;){ long pg=rnd()%fio_pages; sink=fio_map[pg<<12]; (void)sink; __sync_fetch_and_add(&fio_reads,1);} }
 static void fio_churn_fn(void){ for(;;){ long a=sc(222,0,1<<20,3,0x22,-1,0); if(a>0&&a<0xfffffffffffff000UL){ *(volatile char*)a=1; sc(215,a,1<<20,0,0,0,0);} __sync_fetch_and_add(&fio_churn,1);} }
 static void vmstat_show(void){ static char b[32768]; long f=sc(56,-100,(long)"/proc/vmstat",0,0,0,0); if(f<0)return; long n=sc(63,f,(long)b,sizeof(b)-1,0,0,0); sc(57,f,0,0,0,0,0); if(n<=0)return; b[n]=0;
-  for(long i=0;i<n;){ long j=i; while(j<n&&b[j]!='\n')j++; b[j]=0; const char*l=b+i; int m=0; const char*k1="pgmajfault",*k2="vma_lock";
+  for(long i=0;i<n;){ long j=i; while(j<n&&b[j]!='\n')j++; b[j]=0; const char*l=b+i; int m=0; const char*k1="pgmajfault",*k2="pgpgin";
     int a=1; for(int t=0;k1[t];t++) if(l[t]!=k1[t]){a=0;break;} int c=1; for(int t=0;k2[t];t++) if(l[t]!=k2[t]){c=0;break;}
     if(a||c){ out("[fio] "); out(l); out("\n"); } i=j+1; } }
 static void fio_start(void){
@@ -52,8 +52,14 @@ static void fio_start(void){
   long sz=sc(62,fd,0,2/*SEEK_END*/,0,0,0); fio_pages=sz>>12; out("[fio] pages="); num(fio_pages); out("\n");
   long a=sc(222,0,sz,1/*PROT_READ*/,1/*MAP_SHARED*/,fd,0); if(a<0&&a>-4096){ out("[fio] mmap failed\n"); return; } fio_map=(char*)a;
   for(int i=0;i<4;i++) clone_thread(fio_reader,fio_stk[i]+65536);
+#ifdef MMISS
+  /* -DMMISS=0/1: only random readers, no churn / drop_caches; sets vm.saga_mmap_miss_strict (mega_port_test 0004)
+   * and compares pgpgin per major fault (read-around volume) after the 90 s run. */
+  wfile("/proc/sys/vm/saga_mmap_miss_strict", MMISS?"1":"0");
+#else
   clone_thread(fio_churn_fn,fio_stk[4]+65536);
   { long p=fork_(); if(!p){ for(;;){ wfile("/proc/sys/vm/drop_caches","3"); nap(150000000);} } }
+#endif
 }
 #endif
 #ifdef PIFUTEX
