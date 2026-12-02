@@ -10,7 +10,9 @@ Legenda de confiança: **[V]** verificado agora (fonte ou código da nossa árvo
 
 ## 2. Achados com potencial real (ordem de interesse)
 
-### 2.1 KPTI possivelmente ligado só por causa do KASLR  — **verificar no aparelho**
+### 2.1 KPTI possivelmente ligado só por causa do KASLR — **REFUTADO no aparelho**
+> Resultado medido no Poco X7: `/sys/devices/system/cpu/vulnerabilities/meltdown` = "Not affected" → o KPTI **não** está ligado. Nada a ganhar aqui (hipótese errada). `dmesg` não devolveu nada para kpti.
+
 - Na nossa árvore, `kaslr_requires_kpti()` (arch/arm64/kernel/cpufeature.c) liga KPTI quando `RANDOMIZE_BASE=y` e a CPU **não** tem E0PD [V, lido no código]. O `gki_defconfig` tem `CONFIG_RANDOMIZE_BASE=y` [V]. A55/A78 são ARMv8.2, logo sem E0PD [M].
 - Pelo que sei, A55 e A78 não são vulneráveis a Meltdown [M, não reconfirmei na lista da Arm]. Se for isso, o KPTI estaria pago (troca de TTBR em cada entrada/saída do kernel, mais pressão de TLB) sem necessidade — pesa em carga de syscall/binder.
 - Teste (no aparelho, root): `cat /sys/devices/system/cpu/vulnerabilities/meltdown` e `dmesg | grep -i -E "kpti|page table isolation"`. Se aparecer "Mitigation: PTI" e "forced ON by KASLR", o ganho existe.
@@ -50,9 +52,9 @@ Legenda de confiança: **[V]** verificado agora (fonte ou código da nossa árvo
 - Nenhum número de desempenho deste relatório foi medido no seu aparelho.
 
 ## 5. Proposta (nada aplicado ainda)
-1. **No aparelho, sem mudar nada**: rodar os dois comandos de 2.1 e me mandar a saída.
-2. Se for PTI-por-KASLR e você aceitar o risco: preset de teste com `nokaslr` (e/ou `nospectre_bhb`) via `CONFIG_CMDLINE`, comparando A/B com benchmark de syscall/binder (ex.: `binderThroughput`, `lmbench lat_syscall`).
-3. Flag `-mcpu=cortex-a55` como opção de build em cima do preset `mega_port_test`, A/B com o mesmo benchmark.
+1. ~~Checar KPTI~~ feito: não está ligado.
+2. `nospectre_bhb` (item 2.2) via `CONFIG_CMDLINE`, A/B com benchmark de syscall/binder — a decidir.
+3. **Aplicado no preset `mega_port_test`**: `KCFLAGS += -mcpu=cortex-a55` (`setup/00_paths.sh`). Compila o kernel inteiro e boota no QEMU (`-cpu max`, modo DELAY_DEQUEUE 90 s, DD_OK). Ganho não medido.
 
 ## Fontes
 - [Notebookcheck — Dimensity 7300](https://www.notebookcheck.net/MediaTek-Dimensity-7300-Processor-Benchmarks-and-Specs.860331.0.html)

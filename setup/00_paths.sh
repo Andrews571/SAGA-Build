@@ -53,5 +53,10 @@ TOOL_CROSS_COMPILE_COMPAT="arm-linux-gnueabi-"
 # Kernel env
 export GIT_CLONE_PROTECTION_ACTIVE=false
 export KCFLAGS="-w"
+# mega_port_test: tune code generation for the in-order Cortex-A55 cluster (Dimensity 7300 = 4xA78 + 4xA55).
+# -mcpu=cortex-a55 implies ARMv8.2-A (+lse +rcpc +dotprod +fp16), a subset of what the A78 runs, so it is safe
+# on both clusters. Codegen only: no struct layout / CRC / KMI change. Same idea AOSP uses for big.LITTLE
+# (soong arm64_device.go). Gain is NOT measured; A/B it against the plain Malachite build on the device.
+[ "${ADDON_PROFILE:-}" = "mega_port_test" ] && export KCFLAGS="${KCFLAGS} -mcpu=cortex-a55"
 
 log "Paths configured ✅ (Build System: ${BUILD_SYSTEM}, Clang: ${CLANG_VARIANT})"
