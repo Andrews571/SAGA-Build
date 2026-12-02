@@ -35,6 +35,3 @@ Preset do `build.yml` (`addon_profile = mega_port_test`) = cadeia Malachite (eev
 - MGLRU Kairui: pesquisa separada (ver acima).
 
 Cada patch: `patch --fuzz=0`, idempotente, compilado, checado contra KMI/CRC.
-
-## Spectre-BHB desligado (só no preset mega_port_test)
-`kernel/config/defconfig.sh` acrescenta `nospectre_bhb` ao `CONFIG_CMDLINE` quando `ADDON_PROFILE=mega_port_test`. Efeito: os Cortex-A78 deixam de rodar o loop de 32 branches (limpeza do histórico de branches) a cada entrada EL0→EL1 (syscall, binder, faltas). Os A55 não são afetados. Custo: um atacante local passa a poder tentar branch-history injection. Ganho não medido (precisa de A/B no aparelho). Para conferir: `cat /sys/devices/system/cpu/vulnerabilities/spectre_v2` deve mostrar "Vulnerable" nos A78 em vez de "BHB". Ganho/risco são decisão do usuário.

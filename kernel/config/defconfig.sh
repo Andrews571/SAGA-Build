@@ -56,21 +56,6 @@ else
     log "DAMON: reclaim+lru_sort enabled via CONFIG_CMDLINE ✅"
 fi
 
-# mega_port_test only: turn off the Spectre-BHB mitigation (32-branch loop run on every EL0->EL1 entry of
-# Cortex-A78 cores; A55 is not affected/listed). Security trade-off accepted by the user: a local attacker
-# could mount a branch-history-injection attack. Revert at runtime-free level by dropping this block.
-if [ "${ADDON_PROFILE:-}" = "mega_port_test" ]; then
-    _CL=$(config --state CONFIG_CMDLINE 2>/dev/null | tr -d '"' || true)
-    if echo "$_CL" | grep -q "nospectre_bhb"; then
-        log "MPT: nospectre_bhb already in cmdline ✅"
-    elif [ -z "$_CL" ] || [ "$_CL" = "undef" ]; then
-        warn "MPT: CONFIG_CMDLINE state unknown — nospectre_bhb NOT applied"
-    else
-        config --set-str CONFIG_CMDLINE "${_CL} nospectre_bhb"
-        log "MPT: nospectre_bhb added to CONFIG_CMDLINE ✅"
-    fi
-fi
-
 if [ "${LZ4KD_ENABLED:-false}" = "true" ]; then
     config --enable CONFIG_CRYPTO_LZ4HC
     config --enable CONFIG_CRYPTO_LZ4K
