@@ -1,0 +1,28 @@
+From: SAGA mega_port_test
+Subject: [PATCH] tcp: TCP_NODELAY desliga o autocorking
+
+Backport do commit f3f32a356c0 (Salvatore Dipietro, upstream, "tcp: disable tcp_autocorking
+for socket when TCP_NODELAY flag is set"). tcp_push() avaliava o autocorking sem olhar o
+`nonagle` definido por TCP_NODELAY: se o primeiro pacote ainda nao saiu do qdisc/NIC, o segundo
+write pequeno era retido ate o ACK do primeiro. Com um receptor que usa delayed ACK isso
+adiciona ate 40 ms (medido pelo autor num servlet com wrk2). Apps Android (OkHttp, jogos,
+streaming) ligam TCP_NODELAY justamente para evitar isso.
+
+Mudanca de uma linha em net/ipv4/tcp.c, sem struct, sem simbolo exportado, sem KMI.
+Conferido: o 6.1 do projeto nao tem o fix; os outros fixes de undo do TCP olhados
+(e37ab737369 / 0ec986ed7ba) ja estao no 6.1.190, entao nao entram aqui.
+Teste: compila (tcp.o). Comportamento nao exercitado no QEMU.
+---
+diff --git a/net/ipv4/tcp.c b/net/ipv4/tcp.c
+index 373dfe5dc..44e1b4687 100644
+--- a/net/ipv4/tcp.c
++++ b/net/ipv4/tcp.c
+@@ -717,7 +717,7 @@ void tcp_push(struct sock *sk, int flags, int mss_now,
+ 
+ 	tcp_mark_urg(tp, flags);
+ 
+-	if (tcp_should_autocork(sk, skb, size_goal)) {
++	if (!nonagle && tcp_should_autocork(sk, skb, size_goal)) {
+ 
+ 		/* avoid atomic op if TSQ_THROTTLED bit is already set */
+ 		if (!test_bit(TSQ_THROTTLED, &sk->sk_tsq_flags)) {
