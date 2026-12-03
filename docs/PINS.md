@@ -13,7 +13,7 @@
 | Componente | Estável (good) | Candidato | Ruins | Confirmação | Data | Run |
 |---|---|---|---|---|---|---|
 | `resukisu` | [`6a9851e06e`](https://github.com/ReSukiSU/ReSukiSU/commit/6a9851e06ef5173af3f9b4c22231817bec5bb828) | — | 26 | build | 2026-11-29 | [46232497085](https://github.com/Andrews571/SAGA-Build/actions/runs/46232497085) |
-| `susfs_resukisu` | [`795ea7abd1`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/795ea7abd1049927665d36935b546a13a9d04a4f) | — | 10 | build | 2026-11-28 | [46182396373](https://github.com/Andrews571/SAGA-Build/actions/runs/46182396373) |
+| `susfs_resukisu` | [`795ea7abd1`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/795ea7abd1049927665d36935b546a13a9d04a4f) | [`8bd87bb255`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/8bd87bb255a16577271e22ac14fa78828fdd07e0) | 10 | build | 2026-11-28 | [46182396373](https://github.com/Andrews571/SAGA-Build/actions/runs/46182396373) |
 | `sukisu` | [`0ca744a888`](https://github.com/SukiSU-Ultra/SukiSU-Ultra/commit/0ca744a88835144c58d8256ebb32c279edabfcde) | — | 0 | — | — | — |
 | `sukisu_builtin` | [`4bec532dd4`](https://github.com/SukiSU-Ultra/SukiSU-Ultra/commit/4bec532dd447e2852aa8932afa768255350c103a) | — | 20 | build | 2026-11-15 | [43770130885](https://github.com/Andrews571/SAGA-Build/actions/runs/43770130885) |
 | `susfs_sukisu` | [`f76b81f2a6`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/f76b81f2a6bf98e4029cc0c823c054edbec29803) | [`8bd87bb255`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/8bd87bb255a16577271e22ac14fa78828fdd07e0) | 23 | build | 2026-11-15 | [43681048288](https://github.com/Andrews571/SAGA-Build/actions/runs/43681048288) |
