@@ -1,0 +1,161 @@
+From: SAGA mega_port_test
+Subject: [PATCH] mm: madvise: MADV_PAGEOUT ignora referencias em vez de limpar o bit young
+
+Backport do commit 2864f3d0f58 (Barry Song, 6.9, Acked-by Minchan Kim):
+"mm: madvise: pageout: ignore references rather than clearing young".
+
+O MADV_PAGEOUT (usado pelo Android em process_madvise para compactar apps em
+cache) limpava o bit young de cada PTE/PMD, o que custa um get_and_clear + set
++ flush de TLB por pagina, e depois o shrink_folio_list() refazia a caminhada
+de rmap (folio_referenced) so para descobrir que a pagina nao estava referenciada.
+Agora o pageout nao mexe no young e o reclaim pula a checagem de referencias.
+Upstream mediu -6% na latencia do MADV_PAGEOUT (49.6 s -> 46.3 s para 512 MB).
+
+Efeito colateral aceito pelo upstream: pagina tocada por outra thread durante o
+pageout tambem e reclamada (antes tinha chance de reativar).
+
+Adaptacao ao ACK 6.1 / KMI:
+- reclaim_pages() e __reclaim_pages() mantem a assinatura (simbolos exportados);
+  foi criada __reclaim_pages_ignore_refs() (nao exportada, em mm/internal.h) que
+  usa o mesmo caminho e so passa ignore_references=true ao shrink_folio_list().
+- os hooks android_vh_madvise_cold_or_pageout_page, rvh_madvise_pageout_begin/end
+  e rvh_reclaim_folio_list continuam sendo disparados exatamente como antes.
+- DAMON/paddr e outros chamadores de reclaim_pages() nao mudam.
+
+Teste (QEMU arm64, -DPAGEOUT): 3 rodadas x 2 execucoes de MADV_PAGEOUT sobre 4 MB
+de arquivo mapeado, sem BUG/Oops; latencia media 1,77 s (base) vs 1,41 s (novo),
+mas com ruido de +-100% (TCG), entao o ganho NAO esta provado aqui: vale o
+numero do upstream. O teste tambem nao provou despejo efetivo das paginas
+(pgmajfault igual nas duas), so ausencia de regressao/crash.
+---
+diff --git a/mm/internal.h b/mm/internal.h
+index e856f4e96..01ea4a338 100644
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -763,6 +763,7 @@ extern unsigned long  __must_check vm_mmap_pgoff(struct file *, unsigned long,
+         unsigned long, unsigned long);
+ 
+ extern void set_pageblock_order(void);
++unsigned long __reclaim_pages_ignore_refs(struct list_head *folio_list, void *private);
+ unsigned int reclaim_clean_pages_from_list(struct zone *zone,
+ 					    struct list_head *page_list);
+ /* The ALLOC_WMARK bits are used as an index to zone->watermark */
+diff --git a/mm/madvise.c b/mm/madvise.c
+index 73459d5cb..5738abca0 100644
+--- a/mm/madvise.c
++++ b/mm/madvise.c
+@@ -406,7 +406,12 @@ static int madvise_cold_or_pageout_pte_range(pmd_t *pmd,
+ 			return 0;
+ 		}
+ 
+-		if (pmd_young(orig_pmd)) {
++		/*
++		 * SAGA/mega_port_test 0004 (Barry Song, 6.9): MADV_PAGEOUT does not clear the young bit; the
++		 * subsequent reclaim ignores references instead, saving a TLB flush here and the rmap walk
++		 * in shrink_folio_list().
++		 */
++		if (!pageout && pmd_young(orig_pmd)) {
+ 			pmdp_invalidate(vma, addr, pmd);
+ 			orig_pmd = pmd_mkold(orig_pmd);
+ 
+@@ -429,7 +434,7 @@ static int madvise_cold_or_pageout_pte_range(pmd_t *pmd,
+ huge_unlock:
+ 		spin_unlock(ptl);
+ 		if (pageout)
+-			__reclaim_pages(&page_list, private->private);
++			__reclaim_pages_ignore_refs(&page_list, private->private);
+ 		return 0;
+ 	}
+ 
+@@ -508,7 +513,7 @@ static int madvise_cold_or_pageout_pte_range(pmd_t *pmd,
+ 
+ 		VM_BUG_ON_PAGE(PageTransCompound(page), page);
+ 
+-		if (pte_young(ptent)) {
++		if (!pageout && pte_young(ptent)) {
+ 			ptent = ptep_get_and_clear_full(mm, addr, pte,
+ 							tlb->fullmm);
+ 			ptent = pte_mkold(ptent);
+@@ -539,7 +544,7 @@ static int madvise_cold_or_pageout_pte_range(pmd_t *pmd,
+ 	arch_leave_lazy_mmu_mode();
+ 	pte_unmap_unlock(orig_pte, ptl);
+ 	if (pageout)
+-		__reclaim_pages(&page_list, private->private);
++		__reclaim_pages_ignore_refs(&page_list, private->private);
+ 	cond_resched();
+ 
+ 	return 0;
+@@ -606,7 +611,7 @@ static void madvise_pageout_page_range(struct mmu_gather *tlb,
+ 
+ 	trace_android_rvh_madvise_pageout_end(walk_private.private, &folio_list);
+ 	if (!list_empty(&folio_list))
+-		reclaim_pages(&folio_list);
++		__reclaim_pages_ignore_refs(&folio_list, NULL);
+ }
+ 
+ static inline bool can_do_pageout(struct vm_area_struct *vma)
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index c7792487f..559de0e33 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -2818,7 +2818,7 @@ static void shrink_active_list(unsigned long nr_to_scan,
+ 
+ static unsigned int reclaim_folio_list(struct list_head *folio_list,
+ 				      struct pglist_data *pgdat,
+-				      void *private)
++				      void *private, bool ignore_references)
+ {
+ 	struct reclaim_stat dummy_stat;
+ 	unsigned int nr_reclaimed;
+@@ -2831,7 +2831,7 @@ static unsigned int reclaim_folio_list(struct list_head *folio_list,
+ 		.no_demotion = 1,
+ 	};
+ 
+-	nr_reclaimed = shrink_folio_list(folio_list, pgdat, &sc, &dummy_stat, false);
++	nr_reclaimed = shrink_folio_list(folio_list, pgdat, &sc, &dummy_stat, ignore_references);
+ 	if (private) {
+ 		trace_android_rvh_reclaim_folio_list(folio_list, private);
+ 	} else {
+@@ -2845,7 +2845,8 @@ static unsigned int reclaim_folio_list(struct list_head *folio_list,
+ 	return nr_reclaimed;
+ }
+ 
+-unsigned long __reclaim_pages(struct list_head *folio_list, void *private)
++static unsigned long ___reclaim_pages(struct list_head *folio_list, void *private,
++				      bool ignore_references)
+ {
+ 	int nid;
+ 	unsigned int nr_reclaimed = 0;
+@@ -2867,17 +2868,30 @@ unsigned long __reclaim_pages(struct list_head *folio_list, void *private)
+ 			continue;
+ 		}
+ 
+-		nr_reclaimed += reclaim_folio_list(&node_folio_list, NODE_DATA(nid), private);
++		nr_reclaimed += reclaim_folio_list(&node_folio_list, NODE_DATA(nid), private,
++						   ignore_references);
+ 		nid = folio_nid(lru_to_folio(folio_list));
+ 	} while (!list_empty(folio_list));
+ 
+-	nr_reclaimed += reclaim_folio_list(&node_folio_list, NODE_DATA(nid), private);
++	nr_reclaimed += reclaim_folio_list(&node_folio_list, NODE_DATA(nid), private,
++					   ignore_references);
+ 
+ 	memalloc_noreclaim_restore(noreclaim_flag);
+ 
+ 	return nr_reclaimed;
+ }
+ 
++unsigned long __reclaim_pages(struct list_head *folio_list, void *private)
++{
++	return ___reclaim_pages(folio_list, private, false);
++}
++
++/* MADV_PAGEOUT path: the caller did not clear PTE young bits, so skip the reference check (KMI-neutral: new, unexported). */
++unsigned long __reclaim_pages_ignore_refs(struct list_head *folio_list, void *private)
++{
++	return ___reclaim_pages(folio_list, private, true);
++}
++
+ unsigned long reclaim_pages(struct list_head *folio_list)
+ {
+ 	return __reclaim_pages(folio_list, NULL);

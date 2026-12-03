@@ -51,6 +51,22 @@ static void fio_start(void){
   long fd=sc(56,-100,(long)"/mnt/big",0,0,0,0); if(fd<0){ out("[fio] open big failed\n"); return; }
   long sz=sc(62,fd,0,2/*SEEK_END*/,0,0,0); fio_pages=sz>>12; out("[fio] pages="); num(fio_pages); out("\n");
   long a=sc(222,0,sz,1/*PROT_READ*/,1/*MAP_SHARED*/,fd,0); if(a<0&&a>-4096){ out("[fio] mmap failed\n"); return; } fio_map=(char*)a;
+#ifdef PAGEOUT
+  /* -DPAGEOUT: MADV_PAGEOUT latency (mega_port_test 0004). Maps 4 MB of /mnt/big read-only, touches every
+   * page (so PTEs are young), times madvise(MADV_PAGEOUT) over the whole range, 3 rounds, prints microseconds,
+   * then powers off. Needs the same virtio-blk ext4 disk as FAULTIO. */
+  { long np=fio_pages<1024?fio_pages:1024;
+    for(int r=0;r<3;r++){
+      volatile char sink; for(long p=0;p<np;p++){ sink=fio_map[p<<12]; } (void)sink;
+      for(long p=0;p<np;p++){ sink=fio_map[p<<12]; } /* second pass: make sure PTEs are young */
+      out("[po] touched\n");
+      u64 t0[2],t1[2]; sc(113,1,(long)t0,0,0,0,0);
+      long rc=sc(233,(long)fio_map,np<<12,21/*MADV_PAGEOUT*/,0,0,0);
+      sc(113,1,(long)t1,0,0,0,0);
+      u64 us=((t1[0]-t0[0])*1000000000UL+t1[1]-t0[1])/1000;
+      out("[po] round="); num(r); out(" rc="); num(rc); out(" madvise_us="); num(us); out("\n"); }
+    vmstat_show(); out("PO_OK\n"); sc(142,0xfee1dead,672274793,0x4321fedc,0,0,0); for(;;); }
+#endif
   for(int i=0;i<4;i++) clone_thread(fio_reader,fio_stk[i]+65536);
 #ifdef MMISS
   /* -DMMISS=0/1: only random readers, no churn / drop_caches; sets vm.saga_mmap_miss_strict (mega_port_test 0004)
