@@ -116,6 +116,13 @@
     "verified": {
       "run": "43681048288",
       "at": "2026-11-15"
+    },
+    "candidate": {
+      "sha": "8bd87bb255a16577271e22ac14fa78828fdd07e0",
+      "tag": "gki-android14-6.1@8bd87bb",
+      "channel": "edge",
+      "run": "47050843885",
+      "at": "2026-12-03"
     }
   },
   "ksunext_susfs_fork": {
