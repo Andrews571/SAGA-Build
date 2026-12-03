@@ -135,6 +135,13 @@
     "verified": {
       "run": "46369685612",
       "at": "2026-11-30"
+    },
+    "candidate": {
+      "sha": "d0c3b883b9436b9c6eb18ef67a0453bdb26d066e",
+      "tag": "dev-susfs@d0c3b88",
+      "channel": "edge",
+      "run": "47050843885",
+      "at": "2026-12-03"
     }
   },
   "susfs_ksunext": {
