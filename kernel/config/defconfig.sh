@@ -56,6 +56,23 @@ else
     log "DAMON: reclaim+lru_sort enabled via CONFIG_CMDLINE ✅"
 fi
 
+# mega_port_test only: make TEO (6.12 version, installed by the addon) the cpuidle governor from boot.
+# On the POCO X7 the device otherwise boots on MediaTek's out-of-tree "lpm_gov_mhsp" (rating higher than teo),
+# so this is a deliberate behaviour change: cpuidle_register_governor() keeps the governor named in
+# cpuidle.governor= even when a higher-rated one registers later. If idle/battery gets worse, drop this block
+# (runtime A/B without flashing: echo lpm_gov_mhsp > /sys/devices/system/cpu/cpuidle/current_governor).
+if [ "${ADDON_PROFILE:-}" = "mega_port_test" ]; then
+    _CL=$(config --state CONFIG_CMDLINE 2>/dev/null | tr -d '"' || true)
+    if echo "$_CL" | grep -q "cpuidle.governor="; then
+        log "MPT: cpuidle.governor already in cmdline ✅"
+    elif [ -z "$_CL" ] || [ "$_CL" = "undef" ]; then
+        warn "MPT: CONFIG_CMDLINE state unknown — cpuidle.governor=teo NOT applied"
+    else
+        config --set-str CONFIG_CMDLINE "${_CL} cpuidle.governor=teo"
+        log "MPT: cpuidle.governor=teo added to CONFIG_CMDLINE ✅"
+    fi
+fi
+
 if [ "${LZ4KD_ENABLED:-false}" = "true" ]; then
     config --enable CONFIG_CRYPTO_LZ4HC
     config --enable CONFIG_CRYPTO_LZ4K

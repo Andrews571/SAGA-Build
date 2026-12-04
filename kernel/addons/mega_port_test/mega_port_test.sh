@@ -36,5 +36,23 @@ for _mp in "${_mp_patches[@]}"; do
     fi
 done
 unset _mp _mp_name _mp_patches
+
+# Substituicoes de arquivo inteiro (files/<caminho relativo a raiz do kernel com / trocado por __>).
+# Usado quando o diff contra versoes diferentes do ACK/stable (6.1.190 vs 6.1.193...) nao e estavel:
+# o arquivo inteiro vem do upstream e o conteudo e conferido por cmp, entao e idempotente.
+_mp_files=0
+for _mf in "${ADDON_DIR}"/files/*; do
+    [ -f "$_mf" ] || continue
+    _mf_dest="$(basename "$_mf" | sed 's/__/\//g')"
+    [ -f "${KERNEL_SRC}/${_mf_dest}" ] || error "MEGA_PORT_TEST: file replace: ${_mf_dest} not found in kernel tree"
+    if cmp -s "$_mf" "${KERNEL_SRC}/${_mf_dest}"; then
+        log "MEGA_PORT_TEST: file ${_mf_dest}: already replaced, skipping."
+    else
+        cp "$_mf" "${KERNEL_SRC}/${_mf_dest}" || error "MEGA_PORT_TEST: file replace failed: ${_mf_dest}"
+        log "MEGA_PORT_TEST: file ${_mf_dest}: replaced ✅"
+        _mp_files=$((_mp_files + 1))
+    fi
+done
+unset _mf _mf_dest
 cd "${ROOT_DIR}"
-log "mega_port_test integrated ✅ (${_mp_applied} applied, ${_mp_skipped} already present)"
+log "mega_port_test integrated ✅ (${_mp_applied} patches applied, ${_mp_skipped} already present, ${_mp_files} files replaced)"
