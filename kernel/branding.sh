@@ -9,6 +9,8 @@ export KERNEL_NAME="SAGA"
 [ "${ADDON_PROFILE:-}" = "Malachite_Addons" ] && KERNEL_NAME="Malachite-SAGA"
 # mega_port_test (Malachite + backport pack under test) is told apart in uname -r: "...-Malachite-SAGA-MPT"
 [ "${ADDON_PROFILE:-}" = "mega_port_test" ] && KERNEL_NAME="Malachite-SAGA-MPT"
+# pgo addon: instrumented (profile-collecting) kernels are never to be mistaken for a normal build
+[ "${PGO_MODE:-off}" = "generate" ] && KERNEL_NAME="${KERNEL_NAME}-PGOGEN"
 export BUILD_USER="AndrewsPocoX7"
 export BUILD_HOST="VinlandSagaFork"
 

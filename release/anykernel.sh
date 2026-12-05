@@ -23,6 +23,8 @@ if [ "${ADDON_PROFILE:-}" = "mega_port_test" ]; then
     ZIP_PREFIX="Malachite-Kernel"
     ZIP_VARIANT_TAG="${ZIP_VARIANT_TAG}+MPT"
 fi
+[ "${PGO_MODE:-off}" = "generate" ] && ZIP_VARIANT_TAG="${ZIP_VARIANT_TAG}+PGOGEN"
+[ "${PGO_MODE:-off}" = "use" ] && ZIP_VARIANT_TAG="${ZIP_VARIANT_TAG}+PGO"
 ZIP_NAME="${ZIP_PREFIX}-${KERNEL_VERSION}.${SUBLEVEL}-${ZIP_VARIANT_TAG}-R${GITHUB_RUN_NUMBER:-0}.zip"
 export ZIP_NAME
 

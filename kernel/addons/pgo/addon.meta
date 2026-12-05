@@ -1,0 +1,12 @@
+# Metadados do addon (ver docs/ADDONS.md). Formato chave=valor, uma por linha.
+name=pgo
+desc=Suporte a gerar/gravar perfis PGO (instrumentado, /sys/kernel/debug/pgo) e usar PGO/AutoFDO no build
+mode=local
+upstream=
+license=GPL-2.0
+track=none
+track_ref=
+track_path=
+seen=
+seen_at=
+notes=kernel/pgo (Wendling/Tolvanen, via arvores ACK/openEuler) adaptado ao 6.1 + raw profile v8/v9/v10; modos generate/use/autofdo_use via input pgo_mode; ver docs/PGO.md

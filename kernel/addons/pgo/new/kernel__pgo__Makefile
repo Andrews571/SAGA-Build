@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0
+GCOV_PROFILE	:= n
+PGO_PROFILE	:= n
+
+# Probe the raw profile version the compiler emits: clang writes it as the
+# initializer of __llvm_profile_raw_version (low byte = version, bit 56 = IR
+# profile variant) in every -fprofile-generate unit.
+PGO_LLVM_RAW_VERSION := $(shell v=$$(echo 'int f(int x){return x+1;}' | \
+	$(CC) -x c -fprofile-generate -S -emit-llvm -o - - 2>/dev/null | \
+	awk '/^@__llvm_profile_raw_version = / { for (i = 1; i <= NF; i++) if ($$i == "i64") { v = $$(i+1); sub(/,.*/, "", v); print v; exit } }'); \
+	[ -n "$$v" ] && echo $$((v & 255)))
+ccflags-y += -DPGO_LLVM_RAW_VERSION=$(PGO_LLVM_RAW_VERSION)
+
+obj-y	+= fs.o instrument.o

@@ -72,6 +72,16 @@ on:
           - "mega_port_test"
           - "Default_Addons"
           - "CC_Addons"
+      pgo_mode:
+        description: "PGO/AutoFDO (addon pgo, ver docs/PGO.md). off = nada | generate = kernel INSTRUMENTADO p/ gravar perfil em /sys/kernel/debug/pgo/vmlinux.profraw (lento/grande, LTO forcado NONE, so p/ coletar) | use = otimiza com kernel/pgo-profiles/*.profraw | autofdo_use = otimiza com kernel/pgo-profiles/vmlinux.afdo | autofdo_collect = build normal com debug-info p/ amostragem perf"
+        type: choice
+        default: "off"
+        options:
+          - "off"
+          - "generate"
+          - "use"
+          - "autofdo_use"
+          - "autofdo_collect"
       tick_rate:
         description: "Tick Rate (CONFIG_HZ)"
         type: choice
@@ -231,6 +241,7 @@ jobs:
           ADDON_KASUMI: ${{ inputs.kasumi && 'kasumi,' || '' }}
           ADDON_MOUNTLESS: ${{ inputs.mountless_engine != 'none' && format('{0},', inputs.mountless_engine) || '' }}
           ADDON_ZRAM_IR: ${{ inputs.zram_ir && 'zram-ir,' || '' }}
+          PGO_MODE_IN: ${{ inputs.pgo_mode }}
           GH_REF_NAME: ${{ github.ref_name }}
         run: |
           variants=()
@@ -274,7 +285,9 @@ jobs:
           else
             PROFILE_ADDONS="adios"
           fi
-          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}le9uo,kcompressd,${PROFILE_MEGA}${ADDON_ZRAM_IR}"
+          PROFILE_PGO=""
+          [ "${PGO_MODE_IN}" != "off" ] && PROFILE_PGO="pgo,"
+          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}le9uo,kcompressd,${PROFILE_MEGA}${ADDON_ZRAM_IR}${PROFILE_PGO}"
           echo "addons=${ADDONS}" >> $GITHUB_OUTPUT
           # "/" -> "-" so this is safe to use as a filesystem path component
           # (cache asset filenames) wherever ref_name is needed downstream.
@@ -351,6 +364,7 @@ jobs:
       BUILD_SYSTEM:                ${{ inputs.build_system }}
       ADDONS:                      ${{ needs.prepare-matrix.outputs.addons }}
       TICK_RATE:                   ${{ inputs.tick_rate }}
+      PGO_MODE:                    ${{ inputs.pgo_mode }}
       KERNEL_SOURCE:               ${{ inputs.kernel_source }}
       CCACHE_DIR:                  ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
       CCACHE_MAXSIZE:              ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
