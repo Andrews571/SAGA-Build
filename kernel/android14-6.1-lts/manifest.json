@@ -144,11 +144,11 @@
       "at": "2026-11-30"
     },
     "candidate": {
-      "sha": "d0c3b883b9436b9c6eb18ef67a0453bdb26d066e",
-      "tag": "dev-susfs@d0c3b88",
+      "sha": "bcece1a0da3cdc634633983c6662afb6e374a512",
+      "tag": "dev-susfs@bcece1a",
       "channel": "edge",
-      "run": "47050843885",
-      "at": "2026-12-03"
+      "run": "47562867419",
+      "at": "2026-12-05"
     }
   },
   "susfs_ksunext": {
