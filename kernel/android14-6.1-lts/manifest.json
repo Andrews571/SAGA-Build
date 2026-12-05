@@ -166,11 +166,11 @@
       "at": "2026-11-29"
     },
     "candidate": {
-      "sha": "467a796682d4bd992b68485683b8ac62a7d84535",
-      "tag": "gki-android14-6.1-dev@467a796",
+      "sha": "a2cb4ca1ed61487d7010e1825140c69a7483abb4",
+      "tag": "gki-android14-6.1-dev@a2cb4ca",
       "channel": "edge",
-      "run": "47050843885",
-      "at": "2026-12-03"
+      "run": "47562867419",
+      "at": "2026-12-05"
     }
   }
 }
