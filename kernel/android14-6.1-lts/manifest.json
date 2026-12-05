@@ -53,16 +53,10 @@
       "at": "2026-11-28"
     },
     "candidate": {
-      "sha": "662d50f09ab71ff570279ee8869460b703b74ed3",
-      "tag": "gki-android14-6.1@662d50f",
+      "sha": "6d4da32f5c429585e237b7bcbaca3086681488af",
+      "tag": "gki-android14-6.1@6d4da32",
       "channel": "edge",
-      "run": "47290546505",
-      "at": "2026-12-04"
-    },
-    "suspect": {
-      "sha": "6faa4be735395f320618b3b83d573f110ac72629",
-      "class": "unknown",
-      "run": "47489932911",
+      "run": "47562867419",
       "at": "2026-12-05"
     }
   },
