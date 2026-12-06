@@ -125,11 +125,11 @@
       "at": "2026-11-15"
     },
     "candidate": {
-      "sha": "662d50f09ab71ff570279ee8869460b703b74ed3",
-      "tag": "gki-android14-6.1@662d50f",
+      "sha": "6d4da32f5c429585e237b7bcbaca3086681488af",
+      "tag": "gki-android14-6.1@6d4da32",
       "channel": "edge",
-      "run": "47290546505",
-      "at": "2026-12-04"
+      "run": "47617762508",
+      "at": "2026-12-06"
     }
   },
   "ksunext_susfs_fork": {
