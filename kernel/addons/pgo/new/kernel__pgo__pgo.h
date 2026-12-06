@@ -46,21 +46,26 @@
 /*
  * The raw profile version is whatever the compiler in use emits
  * (__llvm_profile_raw_version); kernel/pgo/Makefile probes it at build time
- * and passes it down. Layouts below are implemented for versions 8 (clang
- * 13-17), 9 (clang 18, adds MC/DC bitmap) and 10 (clang 19-20, adds vtable
- * counts to the header). Anything else is refused instead of emitting a file
- * llvm-profdata would silently misread.
+ * and passes it down. Layouts below follow llvm's InstrProfData.inc for
+ * versions 8 (clang 13-17), 9 (clang 18, adds MC/DC bitmap), 10 (clang 19-21,
+ * adds vtable fields and a third value kind) and 11 (LLVM main, adds uniform
+ * counters / offload wave size). Anything else is refused instead of emitting
+ * a file llvm-profdata would silently misread.
  */
 #ifndef PGO_LLVM_RAW_VERSION
 #error "PGO_LLVM_RAW_VERSION not set: could not probe the compiler's raw profile version"
 #endif
-#if PGO_LLVM_RAW_VERSION < 8 || PGO_LLVM_RAW_VERSION > 10
-#error "Unsupported LLVM raw profile version: kernel/pgo supports 8, 9 and 10"
+#if PGO_LLVM_RAW_VERSION < 8 || PGO_LLVM_RAW_VERSION > 11
+#error "Unsupported LLVM raw profile version: kernel/pgo supports 8 to 11"
 #endif
 #define LLVM_INSTR_PROF_RAW_VERSION             PGO_LLVM_RAW_VERSION
 #define LLVM_INSTR_PROF_DATA_ALIGNMENT          8
 #define LLVM_INSTR_PROF_IPVK_FIRST              0
+#if PGO_LLVM_RAW_VERSION >= 10
+#define LLVM_INSTR_PROF_IPVK_LAST               2	/* + IPVK_VTableTarget */
+#else
 #define LLVM_INSTR_PROF_IPVK_LAST               1
+#endif
 #define LLVM_INSTR_PROF_MAX_NUM_VAL_PER_SITE    255
 
 #define LLVM_VARIANT_MASK_IR_PROF       (0x1ULL << 56)
@@ -96,16 +101,21 @@ struct llvm_prf_header {
 	u64 num_bitmap_bytes;
 	u64 padding_bytes_after_bitmap_bytes;
 #endif
-	u64 names_size;
-#if PGO_LLVM_RAW_VERSION >= 10
-	u64 num_vtables;
-	u64 vnames_size;
+#if PGO_LLVM_RAW_VERSION >= 11
+	u64 num_uniform_counters;
+	u64 padding_bytes_after_uniform_counters;
+	u64 uniform_counters_delta;
 #endif
+	u64 names_size;
 	u64 counters_delta;
 #if PGO_LLVM_RAW_VERSION >= 9
 	u64 bitmap_delta;
 #endif
 	u64 names_delta;
+#if PGO_LLVM_RAW_VERSION >= 10
+	u64 num_vtables;
+	u64 vnames_size;
+#endif
 	u64 value_kind_last;
 };
 
@@ -123,6 +133,9 @@ struct llvm_prf_data {
 	const u64 name_ref;
 	const u64 func_hash;
 	const void *counter_ptr;
+#if PGO_LLVM_RAW_VERSION >= 11
+	const void *uniform_counter_ptr;
+#endif
 #if PGO_LLVM_RAW_VERSION >= 9
 	const void *bitmap_ptr;
 #endif
@@ -130,6 +143,9 @@ struct llvm_prf_data {
 	void *values;
 	const u32 num_counters;
 	const u16 num_value_sites[LLVM_INSTR_PROF_IPVK_LAST + 1];
+#if PGO_LLVM_RAW_VERSION >= 11
+	const u16 offload_device_wave_size;
+#endif
 #if PGO_LLVM_RAW_VERSION >= 9
 	const u32 num_bitmap_bytes;
 #endif

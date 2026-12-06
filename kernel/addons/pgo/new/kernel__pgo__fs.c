@@ -92,9 +92,10 @@ static void prf_fill_header(void **buffer)
 		prf_get_padding(prf_bits_size());
 #endif
 	header->names_size = prf_names_count();
-#if PGO_LLVM_RAW_VERSION >= 10
-	header->num_vtables = 0;
-	header->vnames_size = 0;
+#if PGO_LLVM_RAW_VERSION >= 11
+	header->num_uniform_counters = 0;
+	header->padding_bytes_after_uniform_counters = 0;
+	header->uniform_counters_delta = 0;
 #endif
 	header->counters_delta =
 		(u64)__llvm_prf_cnts_start - (u64)__llvm_prf_data_start;
@@ -103,6 +104,10 @@ static void prf_fill_header(void **buffer)
 		(u64)__llvm_prf_bits_start - (u64)__llvm_prf_data_start;
 #endif
 	header->names_delta = (u64)__llvm_prf_names_start;
+#if PGO_LLVM_RAW_VERSION >= 10
+	header->num_vtables = 0;
+	header->vnames_size = 0;
+#endif
 	header->value_kind_last = LLVM_INSTR_PROF_IPVK_LAST;
 
 	*buffer += sizeof(*header);
