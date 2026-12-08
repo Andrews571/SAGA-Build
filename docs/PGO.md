@@ -10,7 +10,7 @@ e o código suporta raw v8, v9 (clang 18, bitmap MC/DC) e v10 (clang 19/20, cabe
 Versão fora de 8..10 → `#error` (melhor falhar que gerar arquivo lido errado).
 
 Fluxo:
-1. Rodar o workflow com `pgo_mode=generate` (LTO/CFI forçados off; uname `...-PGOGEN`; zip `+PGOGEN`). O kernel é maior e mais lento — só para coletar. Confira se a Image cabe na partição boot.
+1. Rodar o workflow com `pgo_mode=generate` (LTO forçado off (CFI mantido); uname `...-PGOGEN`; zip `+PGOGEN`). O kernel é maior e mais lento — só para coletar. Confira se a Image cabe na partição boot.
 2. No aparelho (root): `mount -t debugfs none /sys/kernel/debug` (se não montado);
    `echo 1 > /sys/kernel/debug/pgo/reset`; usar normalmente (apps do dia a dia, jogos, câmera, ligações, carga, idle);
    `cat /sys/kernel/debug/pgo/vmlinux.profraw > /sdcard/vmlinux.profraw`.

@@ -52,7 +52,7 @@ _pg_dir="${ROOT_DIR}/kernel/pgo-profiles"
 _pg_clang_bin="${TOOL_CLANG_DIR:-}/bin"
 case "${PGO_MODE}" in
     generate)
-        log "PGO: generate — kernel instrumentado (defconfig liga CONFIG_PGO_CLANG; LTO forcado para NONE)."
+        log "PGO: generate — kernel instrumentado (defconfig liga CONFIG_PGO_CLANG; LTO forcado para NONE, CFI mantido)."
         ;;
     use)
         shopt -s nullglob

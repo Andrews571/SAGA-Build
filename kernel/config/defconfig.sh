@@ -39,15 +39,16 @@ log "SAGA defconfig applied ✅"
 
 # pgo addon, generate mode: instrumented kernel. Counters are per-function CFG based (IR PGO), so a
 # profile taken without LTO stays valid for the LTO build; forcing NONE keeps the instrumented build
-# smaller/faster and away from CFI+instrumentation interactions. Needs debugfs to expose the profile.
+# smaller/faster. CFI (KCFI) MUST stay on: vendor modules are built with KCFI and check a type hash at the
+# word before every indirect-call target; a kernel without CFI has no hash there -> BRK trap at the first
+# module indirect call (seen: mtk_syst_handler, bootloop). Needs debugfs to expose the profile.
 if [ "${PGO_MODE:-off}" = "generate" ]; then
     config --disable CONFIG_LTO_CLANG_THIN
     config --disable CONFIG_LTO_CLANG_FULL
     config --enable  CONFIG_LTO_CLANG_NONE
-    config --disable CONFIG_CFI_CLANG
     config --enable  CONFIG_DEBUG_FS
     config --enable  CONFIG_PGO_CLANG
-    log "PGO: generate — CONFIG_PGO_CLANG=y, DEBUG_FS=y, LTO/CFI off ✅"
+    log "PGO: generate — CONFIG_PGO_CLANG=y, DEBUG_FS=y, LTO off, CFI kept ✅"
 fi
 
 # DAMON_RECLAIM / DAMON_LRU_SORT are compiled in via the fragment above,
