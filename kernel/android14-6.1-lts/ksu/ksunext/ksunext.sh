@@ -48,6 +48,21 @@ else
     echo "$KSUNEXT_SETUP" | bash || error "KernelSU-Next: setup.sh failed!"
 fi
 [ -d "$KSU_DIR" ] || error "KernelSU-Next: KernelSU-Next dir not found after setup!"
+# setup.sh silently falls back to the default branch when it cannot check the pinned ref out
+# ("fatal: unable to read tree"), which builds a KernelSU-Next that does not match the SUSFS patch
+# (undefined ksu_handle_*/susfs_* symbols at link time, seen 2026-12-09). Verify and repair.
+if [[ "${KSUNEXT_SETUP_REF:-}" =~ ^[0-9a-f]{40}$ ]]; then
+    _ksu_head="$(git -C "$KSU_DIR" rev-parse HEAD 2>/dev/null || true)"
+    if [ "$_ksu_head" != "$KSUNEXT_SETUP_REF" ]; then
+        warn "KernelSU-Next: HEAD ${_ksu_head:0:12} != pinned ${KSUNEXT_SETUP_REF:0:12} — fetching the pinned commit explicitly"
+        git -C "$KSU_DIR" fetch --depth 1 origin "$KSUNEXT_SETUP_REF" \
+            && git -C "$KSU_DIR" checkout -q --detach "$KSUNEXT_SETUP_REF" \
+            || error "KernelSU-Next: could not check out pinned ${KSUNEXT_SETUP_REF}!"
+        _ksu_head="$(git -C "$KSU_DIR" rev-parse HEAD)"
+        [ "$_ksu_head" = "$KSUNEXT_SETUP_REF" ] || error "KernelSU-Next: still not at pinned ref after fetch!"
+    fi
+    log "KernelSU-Next at pinned ${KSUNEXT_SETUP_REF:0:12} ✅"
+fi
 cd "$ROOT_DIR"
 log "KernelSU-Next integrated ✅"
 
