@@ -55,24 +55,50 @@ case "${PGO_MODE}" in
         log "PGO: generate — kernel instrumentado (defconfig liga CONFIG_PGO_CLANG; LTO forcado para NONE, CFI mantido)."
         ;;
     use)
-        shopt -s nullglob
-        _pg_raw=( "${_pg_dir}"/*.profraw "${_pg_dir}"/*.profraw.gz )
-        [ "${#_pg_raw[@]}" -gt 0 ] || error "PGO use: nenhum kernel/pgo-profiles/*.profraw[.gz] encontrado — gere um com PGO_MODE=generate primeiro."
         _pg_prof="${ROOT_DIR}/vmlinux.profdata"
-        _pg_merge="${_pg_clang_bin}/llvm-profdata"
-        [ -x "$_pg_merge" ] || _pg_merge="$(command -v llvm-profdata || true)"
-        [ -n "$_pg_merge" ] || error "PGO use: llvm-profdata nao encontrado no toolchain do CI."
-        _pg_tmp="$(mktemp -d)"; _pg_in=()
-        for _r in "${_pg_raw[@]}"; do
-            case "$_r" in
-                *.gz) gzip -dc "$_r" > "${_pg_tmp}/$(basename "${_r%.gz}")" ; _pg_in+=("${_pg_tmp}/$(basename "${_r%.gz}")") ;;
-                *)    _pg_in+=("$_r") ;;
-            esac
-        done
-        "$_pg_merge" merge --sparse -o "$_pg_prof" "${_pg_in[@]}" || error "PGO use: llvm-profdata merge falhou (versao do raw profile incompativel com o llvm-profdata do toolchain?)"
-        rm -rf "$_pg_tmp"
+        shopt -s nullglob
+        if [ -f "${_pg_dir}/vmlinux.profdata" ]; then
+            # profile already merged (indexed): use as is, no llvm-profdata needed
+            cp "${_pg_dir}/vmlinux.profdata" "$_pg_prof"
+            log "PGO: use — kernel/pgo-profiles/vmlinux.profdata (pre-merged)"
+        else
+            _pg_raw=( "${_pg_dir}"/*.profraw "${_pg_dir}"/*.profraw.gz )
+            [ "${#_pg_raw[@]}" -gt 0 ] || error "PGO use: nenhum kernel/pgo-profiles/vmlinux.profdata nem *.profraw[.gz] encontrado — gere um com PGO_MODE=generate primeiro."
+            _pg_tmp="$(mktemp -d)"; _pg_in=()
+            for _r in "${_pg_raw[@]}"; do
+                case "$_r" in
+                    *.gz) gzip -dc "$_r" > "${_pg_tmp}/$(basename "${_r%.gz}")" ; _pg_in+=("${_pg_tmp}/$(basename "${_r%.gz}")") ;;
+                    *)    _pg_in+=("$_r") ;;
+                esac
+            done
+            # llvm-profdata must be at least as new as the compiler's raw profile version. Many CI
+            # toolchains (e.g. Greenforce) ship none, and the runner's distro one is too old, so try the
+            # toolchain's, then the system's, then build the one matching the compiler's LLVM revision.
+            _pg_merge=""
+            for _c in "${_pg_clang_bin}/llvm-profdata" "$(command -v llvm-profdata || true)"; do
+                [ -n "$_c" ] && [ -x "$_c" ] || continue
+                if "$_c" merge --sparse -o "$_pg_prof" "${_pg_in[@]}" > /dev/null 2>&1; then _pg_merge="$_c"; break; fi
+            done
+            if [ -z "$_pg_merge" ]; then
+                _pg_rev="$("${_pg_clang_bin}/clang" --version 2>/dev/null | sed -n 's#.*llvm-project \([0-9a-f]\{12,40\}\).*#\1#p' | head -n1)"
+                [ -n "$_pg_rev" ] || error "PGO use: sem llvm-profdata compativel e nao deu para descobrir a revisao do LLVM do clang."
+                log "PGO: building llvm-profdata at llvm-project ${_pg_rev} (toolchain has none that can read the profile)..."
+                _pg_llvm="$(mktemp -d)"
+                ( cd "$_pg_llvm" && git init -q llvm && cd llvm \
+                  && git remote add origin https://github.com/llvm/llvm-project.git \
+                  && git fetch -q --depth 1 --filter=blob:none origin "$_pg_rev" \
+                  && git checkout -q FETCH_HEAD ) || error "PGO: fetch of llvm-project ${_pg_rev} failed."
+                ( cd "$_pg_llvm" && cmake -G Ninja llvm/llvm -B bld -DCMAKE_BUILD_TYPE=Release -DLLVM_TARGETS_TO_BUILD=host \
+                    -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_DOCS=OFF \
+                    -DLLVM_ENABLE_ASSERTIONS=OFF > /dev/null \
+                  && ninja -C bld llvm-profdata > /dev/null ) || error "PGO: building llvm-profdata failed."
+                _pg_merge="${_pg_llvm}/bld/bin/llvm-profdata"
+                "$_pg_merge" merge --sparse -o "$_pg_prof" "${_pg_in[@]}" || error "PGO use: llvm-profdata merge failed."
+            fi
+            rm -rf "$_pg_tmp"
+            log "PGO: use — ${#_pg_raw[@]} perfil(is) fundido(s) com ${_pg_merge} ✅"
+        fi
         export KCFLAGS="${KCFLAGS:-} -fprofile-use=${_pg_prof} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-profile-instr-missing"
-        log "PGO: use — ${#_pg_raw[@]} perfil(is) fundido(s) em ${_pg_prof} ✅"
         ;;
     autofdo_use)
         _pg_afdo="${_pg_dir}/vmlinux.afdo"
