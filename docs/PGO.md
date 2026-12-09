@@ -14,7 +14,7 @@ Fluxo:
 2. No aparelho (root): `mount -t debugfs none /sys/kernel/debug` (se não montado);
    `echo 1 > /sys/kernel/debug/pgo/reset`; usar normalmente (apps do dia a dia, jogos, câmera, ligações, carga, idle);
    `cat /sys/kernel/debug/pgo/vmlinux.profraw > /sdcard/vmlinux.profraw`.
-3. Colocar o perfil em `kernel/pgo-profiles/`: `vmlinux.profdata` (já fundido, usado direto) ou `*.profraw[.gz]` (o CI funde; se o toolchain não tiver `llvm-profdata` que leia a versão, ele compila um da revisão do LLVM do clang — ~10 min extras).
+3. Colocar os perfis em `kernel/pgo-profiles/`. Pode adicionar vários: o `vmlinux.profdata` que já está lá e todo `*.profraw[.gz]` novo são fundidos juntos (se só houver o `.profdata`, ele é usado direto). Se o toolchain não tiver `llvm-profdata` que leia o formato, o CI compila um da revisão do LLVM do clang (~10 min extras).
 4. Workflow com `pgo_mode=use`: funde com o `llvm-profdata` do toolchain do CI e compila com `-fprofile-use`.
    Se a versão do clang do CI for mais antiga que o raw gerado, o merge falha alto.
 

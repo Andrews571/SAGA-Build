@@ -57,14 +57,16 @@ case "${PGO_MODE}" in
     use)
         _pg_prof="${ROOT_DIR}/vmlinux.profdata"
         shopt -s nullglob
-        if [ -f "${_pg_dir}/vmlinux.profdata" ]; then
-            # profile already merged (indexed): use as is, no llvm-profdata needed
+        _pg_raw=( "${_pg_dir}"/*.profraw "${_pg_dir}"/*.profraw.gz )
+        if [ -f "${_pg_dir}/vmlinux.profdata" ] && [ "${#_pg_raw[@]}" -eq 0 ]; then
+            # profile already merged (indexed) and nothing to add: use as is, no llvm-profdata needed
             cp "${_pg_dir}/vmlinux.profdata" "$_pg_prof"
             log "PGO: use — kernel/pgo-profiles/vmlinux.profdata (pre-merged)"
         else
-            _pg_raw=( "${_pg_dir}"/*.profraw "${_pg_dir}"/*.profraw.gz )
-            [ "${#_pg_raw[@]}" -gt 0 ] || error "PGO use: nenhum kernel/pgo-profiles/vmlinux.profdata nem *.profraw[.gz] encontrado — gere um com PGO_MODE=generate primeiro."
+            [ -f "${_pg_dir}/vmlinux.profdata" ] || [ "${#_pg_raw[@]}" -gt 0 ] || error "PGO use: nenhum kernel/pgo-profiles/vmlinux.profdata nem *.profraw[.gz] encontrado — gere um com PGO_MODE=generate primeiro."
             _pg_tmp="$(mktemp -d)"; _pg_in=()
+            # an existing merged profile is merged together with every raw profile found
+            [ -f "${_pg_dir}/vmlinux.profdata" ] && _pg_in+=("${_pg_dir}/vmlinux.profdata")
             for _r in "${_pg_raw[@]}"; do
                 case "$_r" in
                     *.gz) gzip -dc "$_r" > "${_pg_tmp}/$(basename "${_r%.gz}")" ; _pg_in+=("${_pg_tmp}/$(basename "${_r%.gz}")") ;;
@@ -96,7 +98,7 @@ case "${PGO_MODE}" in
                 "$_pg_merge" merge --sparse -o "$_pg_prof" "${_pg_in[@]}" || error "PGO use: llvm-profdata merge failed."
             fi
             rm -rf "$_pg_tmp"
-            log "PGO: use — ${#_pg_raw[@]} perfil(is) fundido(s) com ${_pg_merge} ✅"
+            log "PGO: use — ${#_pg_in[@]} perfil(is) fundido(s) com ${_pg_merge} ✅"
         fi
         export KCFLAGS="${KCFLAGS:-} -fprofile-use=${_pg_prof} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-profile-instr-missing"
         ;;
