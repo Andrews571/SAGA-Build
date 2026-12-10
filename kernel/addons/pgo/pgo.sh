@@ -57,6 +57,14 @@ case "${PGO_MODE}" in
     use)
         _pg_prof="${ROOT_DIR}/vmlinux.profdata"
         shopt -s nullglob
+        if [ -n "${PGO_PROFILE_FILE:-}" ]; then
+            # explicit single profile (bisecting a bad profile): relative to kernel/pgo-profiles/
+            [ -f "${_pg_dir}/${PGO_PROFILE_FILE}" ] || error "PGO use: ${_pg_dir}/${PGO_PROFILE_FILE} nao existe."
+            cp "${_pg_dir}/${PGO_PROFILE_FILE}" "$_pg_prof"
+            log "PGO: use — ONLY ${PGO_PROFILE_FILE} (explicit)"
+            export KCFLAGS="${KCFLAGS:-} -fprofile-use=${_pg_prof} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-profile-instr-missing"
+            cd "${ROOT_DIR}"; log "pgo integrated ✅"; return 0 2>/dev/null || exit 0
+        fi
         _pg_raw=( "${_pg_dir}"/*.profraw "${_pg_dir}"/*.profraw.gz )
         if [ -f "${_pg_dir}/vmlinux.profdata" ] && [ "${#_pg_raw[@]}" -eq 0 ]; then
             # profile already merged (indexed) and nothing to add: use as is, no llvm-profdata needed
