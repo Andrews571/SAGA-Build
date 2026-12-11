@@ -31,7 +31,9 @@ on:
         options:
           - "live"
           - "live-staging"
-          - "mirror"
+          # "mirror" removed (briefing F3): the mirror repo is being
+          # retired — use kernel-source.yml in SAGA-EcoSystem for baseline
+          # comparisons instead.
           - "upgrade-193"
       ksunext:
         description: "KernelSU-Next"

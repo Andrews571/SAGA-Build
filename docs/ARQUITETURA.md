@@ -24,7 +24,7 @@ O conteúdo de patches/addons/pins mora no repo **privado `Andrews571/SAGA-EcoSy
 ## Pastas
 | Pasta | Conteúdo |
 |---|---|
-| `.github/workflows/` | `build`, `pin-scout`, `notify`, `lint`, `keep-alive`, `kernel-source`, `mirror-reference` |
+| `.github/workflows/` | `build`, `pin-scout`, `notify`, `lint`, `keep-alive` (kernel-source e mirror-reference moram no SAGA-EcoSystem) |
 | `.github/actions/` | ações compostas (restore/save de caches, setup-arsenal, setup-build-env, fetch-ecosystem) |
 | `.github/dependabot.yml` | atualização semanal das actions (PR agrupado) |
 | `setup/` | caminhos, dependências, ccache, clang, `runner_prep.sh` |
