@@ -172,9 +172,12 @@ source "${SAGA_MOTOR_DIR}/kernel/checkpoint/manifest_io.sh"
 manifest_git_setup
 
 # Abre (ou comenta) uma issue pra componente quebrado, deduplicada por título.
+# Quiet Mode (briefing F5): suprimida — o log completo foi para o release
+# build-logs do SAGA-Cache (privado).
 file_issue() {
     local key="$1" ref="$2" evidence="$3"
     [ "$LOCAL_ONLY" = "true" ] && return 0
+    [ "${QUIET_MODE:-false}" = "true" ] && { log "file_issue: quiet mode — issue de ${key} suprimida"; return 0; }
     command -v gh >/dev/null 2>&1 || return 0
     local title="🔴 Upstream build failure: ${key} (${KERNEL_VERSION})"
     local existing

@@ -85,6 +85,11 @@ jobs:
           fi
           echo "all external actions are pinned"
 
+      # Briefing F5: nada sensível no repo público (tokens literais, clone
+      # do EcoSystem commitado, manifest de pins mexido).
+      - name: "❌ Leak check (no secrets, no EcoSystem content)"
+        run: bash kernel/checkpoint/leak_check.sh
+
       - name: "❌ addon.meta (every addon documented)"
         env:
           SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem

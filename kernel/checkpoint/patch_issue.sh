@@ -53,6 +53,13 @@ patch_failure_label() {
 report_patch_failure() {
   command -v gh > /dev/null 2>&1 || return 0
   [ -n "${GH_TOKEN:-}" ] || return 0
+  # Quiet Mode (briefing F5): build de teste de patch não-publicado — não
+  # abre issue pública com trecho do log. O log completo já foi para o
+  # release build-logs do SAGA-Cache (privado) no passo do workflow.
+  if [ "${QUIET_MODE:-false}" = "true" ]; then
+    echo "patch_issue: quiet mode — issue pública suprimida" >&2
+    return 0
+  fi
   local label; label=$(patch_failure_label)
   [ -n "$label" ] || return 0
 

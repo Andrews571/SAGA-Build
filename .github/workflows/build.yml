@@ -116,6 +116,10 @@ on:
         description: "Publicar posts (Telegram em qualquer canal/tópico + SAGA-Releases). DESMARCADO: só builda, o zip fica nos Artifacts do GitHub e nada é postado. MARCADO: publicação normal"
         type: boolean
         default: false
+      quiet_mode:
+        description: "Quiet Mode: em caso de falha, NÃO abre issue pública com trecho do log (o log completo vai só para o release build-logs do SAGA-Cache, privado). Use em builds de teste de patch não-publicado."
+        type: boolean
+        default: false
       test_candidates:
         description: "⚠️ Test unverified upstream candidates (automation only — leave OFF; Pin Scout sets this)"
         type: boolean
@@ -378,6 +382,7 @@ jobs:
       LTO_MODE:                  ${{ inputs.lto_mode }}
       RUN_MODE:                    ${{ inputs.run_mode }}
       TEST_CANDIDATES:             ${{ inputs.test_candidates }}
+      QUIET_MODE:                  ${{ inputs.quiet_mode }}
       PIN_SOURCE:                  ${{ inputs.pin_source }}
       DRY_RUN:                     ${{ inputs.run_mode == 'Dry Run' }}
       PUBLISH_POSTS:               ${{ inputs.publish_posts }}
@@ -520,6 +525,27 @@ jobs:
               ;;
           esac
           bash kernel/checkpoint/engine.sh "$OUTCOME" $COMPONENTS
+
+      # Fase 5 do briefing: o cooking.log contém trechos do código-fonte do
+      # kernel/addons — em vez de vazar só no log público do Actions, uma
+      # cópia vai para o release "build-logs" do SAGA-Cache (privado), onde
+      # dá pra consultar depois que o runner morrer. Nunca bloqueia a run.
+      - name: "Upload Failure Log (private SAGA-Cache)"
+        if: always() && steps.build.outcome == 'failure'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+          COOKING_LOG: ${{ runner.temp }}/cooking.log
+          LOG_VARIANT: ${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}
+          LOG_RUN_ID: ${{ github.run_id }}
+        run: |
+          [ -f "$COOKING_LOG" ] || { echo "no cooking.log to upload"; exit 0; }
+          gh release view build-logs --repo Andrews571/SAGA-Cache > /dev/null 2>&1 || \
+            gh release create build-logs --repo Andrews571/SAGA-Cache \
+              --title "Build Logs" --notes "Failure logs from SAGA builds (auto)" --prerelease || true
+          gh release upload build-logs "$COOKING_LOG#${LOG_VARIANT}-run${LOG_RUN_ID}.log" \
+            --repo Andrews571/SAGA-Cache --clobber || echo "log upload failed (non-blocking)"
+          echo "Log salvo em SAGA-Cache > releases > build-logs (privado)"
 
       - name: "Save Build Caches"  # LTO and ccache, both to GH Release
         if: always() && env.IS_MAKE == 'true'
