@@ -28,6 +28,9 @@ import subprocess
 import sys
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sanitize import sanitize_commit_text  # briefing 5.2: saída pública sem hash/link/trailer
+
 PIN_NAMES = {
     "resukisu": "ReSukiSU",
     "susfs_resukisu": "SuSFS (ReSukiSU)",
@@ -87,8 +90,8 @@ def trailer_entries(prev_commit, prev_built_at, cwd=None):
         log = None
     entries = []
     for body in (log or "").split("\x00"):
-        entries += TRAILER.findall(body)
-    return list(reversed(entries))  # oldest first
+        entries += [sanitize_commit_text(e) for e in TRAILER.findall(body)]
+    return [e for e in reversed(entries) if e]  # oldest first, sem vazios
 
 
 def pin_entries(prev_built_at, manifest_rel, cwd=None, eco_dir=None):

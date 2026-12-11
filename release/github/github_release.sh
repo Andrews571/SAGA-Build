@@ -216,8 +216,6 @@ jq -s \
     --arg kmi "$KMI" \
     --argjson run "${RUN_NO:-0}" \
     --arg built_at "$BUILT_AT" \
-    --arg commit "${GITHUB_SHA:-}" \
-    --arg run_url "$RUN_URL" \
     --arg addons "${ADDONS:-}" \
     --arg changelog "${CHANGELOG:-}" \
     --arg base "$BASE_URL" \
@@ -227,7 +225,7 @@ jq -s \
         channel: $channel,
         profile: $profile,
         kernel: { name: "SAGA", version: $version, kmi: $kmi, run: $run,
-                  built_at: $built_at, commit: $commit, run_url: $run_url },
+                  built_at: $built_at },
         addons: ($addons | split(",") | map(select(length > 0))),
         changelog: $changelog,
         recommended: $recommended,
@@ -255,18 +253,44 @@ cat "$OUT_DIR/saga-release.json"
         echo "${CHANGELOG}"
     fi
     echo
-    echo "Build: ${RUN_URL}"
+    echo "Detalhes técnicos e rastreabilidade: BUILD-INFO.md (neste release)."
 } > "$OUT_DIR/notes.md"
+
+
+# ------------------------------------------------------
+# 3b. BUILD-INFO.md — detalhes técnicos (não vão para o post público)
+# ------------------------------------------------------
+{
+    echo "# SAGA ${VERSION} — canal ${CHANNEL} (R${RUN_NO})"
+    echo
+    echo "- Data: ${BUILT_AT}"
+    echo "- Build system: ${BUILD_SYSTEM_DISPLAY:-${BUILD_SYSTEM:-}}"
+    echo "- Toolchain: $(jq -r '.compiler // ""' <<<"${TOOLCHAIN_JSON}") LTO $(jq -r '.lto // ""' <<<"${TOOLCHAIN_JSON}")"
+    echo "- Addons: ${ADDONS:-nenhum} (perfil ${ADDON_PROFILE:-Default_Addons})"
+    echo "- Kernel source: ${KERNEL_SOURCE:-live} @ ${KERNEL_REPO_URL:-} branch ${KERNEL_BRANCH:-}"
+    echo "- Run: ${RUN_URL}"
+    echo "- Commit do motor: ${GITHUB_SHA:-}"
+    if [ -n "${ECO_COMMIT:-}" ]; then
+        echo "- Commit do EcoSystem: ${ECO_COMMIT}"
+    fi
+    echo "- Changelog:"
+    echo '```'
+    echo "${CHANGELOG:-}"
+    echo '```'
+    echo
+    echo "sha256 dos arquivos:"
+    jq -r '.variants[] | "- \(.file) — \(.sha256)"' "$OUT_DIR/saga-release.json"
+} > "$OUT_DIR/BUILD-INFO.md"
 
 # ------------------------------------------------------
 # 4. Publicar
 # ------------------------------------------------------
 if gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
     log "release ${TAG} ja existe - atualizando arquivos"
-    gh release upload "$TAG" "${ASSET_FILES[@]}" "$OUT_DIR/saga-release.json" \
+    gh release upload "$TAG" "${ASSET_FILES[@]}" "$OUT_DIR/saga-release.json" "$OUT_DIR/BUILD-INFO.md" \
         --repo "$RELEASES_REPO" --clobber
 else
-    gh release create "$TAG" "${ASSET_FILES[@]}" "$OUT_DIR/saga-release.json" \
+    gh release create "$TAG" "${ASSET_FILES[@]}" "$OUT_DIR/saga-release.json" "$OUT_DIR/BUILD-INFO.md" \
         --repo "$RELEASES_REPO" \
         --title "SAGA ${VERSION} (${CHANNEL}) R${RUN_NO}" \
         --notes-file "$OUT_DIR/notes.md" \
