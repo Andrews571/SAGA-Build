@@ -3,13 +3,13 @@
 # 📌 PINS.md generator (T19)
 # ======================================================
 # Imprime docs/PINS.md (Markdown) a partir de todo kernel/android*-*-lts/manifest.json.
-# O engine.sh e o confirm_pin.sh regeneram dentro de cada commit de pin; à mão:
+# O engine.sh regenera dentro de cada commit de pin; à mão:
 #   bash kernel/checkpoint/pins_doc.sh > docs/PINS.md
 #
 # Colunas:
-#  - Estável: `.<comp>.good`  (build + boot confirmados; pins antigos, de antes do
-#    confirm-pin, mostram "build" em vez de "boot ✅" na coluna Confirmação)
-#  - Candidato: `.<comp>.candidate` (compilou, aguarda teste de boot)
+#  - Estável: `.<comp>.good`  (promovido por build completo com o candidato;
+#    pins antigos mostram "build" em vez de "boot ✅" na coluna Confirmação)
+#  - Candidato: `.<comp>.candidate` (compilou no Pin Scout, aguarda o build de boot)
 #  - Confirmação: `.<comp>.verified` ({run, at, boot, tag, channel})
 
 set -uo pipefail
@@ -35,13 +35,13 @@ commit_link() {  # key sha
 
 echo "# Pins verificados"
 echo
-echo "> Gerado automaticamente por \`engine.sh\` (build) e \`confirm_pin.sh\` (boot) a cada mudança de pin. **Não edite à mão.**"
+echo "> Gerado automaticamente por \`engine.sh\` a cada mudança de pin. **Não edite à mão.**"
 echo "> Para regenerar: \`bash kernel/checkpoint/pins_doc.sh > docs/PINS.md\`."
 echo
-echo "- **Estável (good):** o que as builds normais e o Release usam. Só muda depois de build **e boot** confirmados."
-echo "- **Candidato:** versão nova que já compilou e espera você flashar e rodar o workflow *Confirmar pin*."
+echo "- **Estável (good):** o que as builds normais e o Release usam. Muda quando um build completo com \`pin_source=candidate\` passa (o anterior vai pro \`history\`)."
+echo "- **Candidato:** versão nova que já compilou e espera o build de boot (\`pin_source=candidate\`, run_mode=Build) que a promove."
 echo "- **Ruins:** quantos refs já falharam por culpa do gerenciador e são ignorados."
-echo "- **Confirmação:** \`boot ✅\` = promovido por teste de boot; \`build\` = pin antigo, só foi verificado por compilação."
+echo "- **Confirmação:** \`boot ✅\` = promovido por build completo; \`build\` = pin antigo, só foi verificado por compilação."
 
 for manifest in "${ROOT}"/kernel/android*-*-lts/manifest.json; do
   [ -f "$manifest" ] || continue

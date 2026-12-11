@@ -60,7 +60,7 @@ ksu_fetch_exact() {
     # SHA/tag: checkout direto. Branch: só existe como origin/<branch> no clone.
     if ! git -C "$dest" checkout -q --detach "$ref" 2>/dev/null \
         && ! git -C "$dest" checkout -q --detach "origin/${ref}" 2>/dev/null; then
-        ksu_fail_infra "${label}: o ref ${ref} não existe em ${url} (branch reescrita/rebase, tag removida ou espelho desatualizado). Rode o Pin Scout e confirme um novo pin, ou use confirm-pin → rollback."
+        ksu_fail_infra "${label}: o ref ${ref} não existe em ${url} (branch reescrita/rebase, tag removida ou espelho desatualizado). Rode o Pin Scout pra gravar um candidato novo, ou restaure o good pelo history do manifest.json."
     fi
 
     got=$(git -C "$dest" rev-parse HEAD)

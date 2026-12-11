@@ -2,8 +2,8 @@
 # ======================================================
 # 🧩 Components — tabela única dos componentes rastreados
 # ======================================================
-# Fonte única usada por scout.sh, scout_precheck.sh, pins_doc.sh e
-# confirm_pin.sh (antes cada um tinha a sua lista e viviam fora de sincronia).
+# Fonte única usada por scout.sh, scout_precheck.sh e pins_doc.sh (antes cada
+# um tinha a sua lista e viviam fora de sincronia).
 # Só define dados e funções: não executa nada ao ser "source"-ado.
 #
 # Linha: chave | repo git | branch (usada no canal edge) | canal padrão
@@ -14,8 +14,8 @@
 #   release-pre  igual, mas aceita -rcN (pra quem só publica RC; um X.Y.Z final
 #                sempre vence o RC da mesma versão)
 #   edge         ponta da branch — só para quem NÃO publica release (forks
-#                WIP e o susfs4ksu). Mais arriscado: depende da confirmação
-#                de boot (confirm-pin) antes de virar estável.
+#                WIP e o susfs4ksu). Mais arriscado: só vira estável depois
+#                de um build completo com pin_source=candidate.
 #
 # O canal pode ser trocado por componente, sem commitar código, editando
 # `.<chave>.channel` no manifest.json (ex.: "resukisu": {"channel": "edge"}).
@@ -43,8 +43,8 @@ SAGA_COMPONENTS=(
   "susfs_ksunext|https://gitlab.com/pershoot/susfs4ksu.git|gki-android14-6.1-dev|edge"
 )
 
-# Grupos que são testados/confirmados juntos (um build usa o par inteiro).
-# alvo (confirm-pin) | chaves do manifest
+# Grupos que são testados/promovidos juntos (um build usa o par inteiro).
+# alvo (build com pin_source=candidate) | chaves do manifest
 SAGA_GROUPS=(
   "resukisu|resukisu susfs_resukisu"
   "sukisu_builtin|sukisu_builtin susfs_sukisu"
