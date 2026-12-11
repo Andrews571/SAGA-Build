@@ -31,11 +31,15 @@ OUT_DIR="${WORKSPACE_DIR}/out"
 LTO_CACHE_DIR="/dev/shm/ldcache"
 
 # Patch repo paths
-# SAGA_PATCH_DIR is bootstrapped by the entrypoint (build.sh/arsenal.sh)
-# before run_setup() runs — it's what lets run_setup() find this very file.
-# Guard here instead of silently re-deriving it, so a future entrypoint that
-# forgets to set it fails loud instead of masking the mistake.
+# SAGA_PATCH_DIR points at the EcoSystem clone (kernel/, addons, config,
+# branding, version dirs, pins manifest) and is bootstrapped by the
+# entrypoint (build.sh/arsenal.sh) before run_setup() runs — it's what lets
+# run_setup() find this very file. SAGA_MOTOR_DIR is the SAGA-Build root
+# (functions.sh, checkpoint, release, setup). Guard both instead of
+# silently re-deriving them, so a future entrypoint that forgets to set one
+# fails loud instead of masking the mistake.
 SAGA_PATCH_DIR="${SAGA_PATCH_DIR:?SAGA_PATCH_DIR must be set by the entrypoint before run_setup() runs}"
+SAGA_MOTOR_DIR="${SAGA_MOTOR_DIR:?SAGA_MOTOR_DIR must be set by the entrypoint before run_setup() runs}"
 VERSION_PATCH_DIR="${SAGA_PATCH_DIR}/kernel/${ANDROID_VERSION}-${KERNEL_VERSION}-lts"
 
 # Build config

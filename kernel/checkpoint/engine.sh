@@ -39,9 +39,14 @@
 
 set -eo pipefail
 
+# Since the EcoSystem split: SAGA_PATCH_DIR is the EcoSystem clone (manifest,
+# pins), SAGA_MOTOR_DIR is this repo (functions.sh, checkpoint/). engine.sh
+# itself runs FROM the motor — its own location — not from the EcoSystem.
+SAGA_MOTOR_DIR="${SAGA_MOTOR_DIR:-$(cd "$(dirname "$0")/../../" && pwd)}"
+SAGA_PATCH_DIR="${SAGA_PATCH_DIR:-$ECOSYSTEM_DIR}"
 SAGA_PATCH_DIR="${SAGA_PATCH_DIR:-$GITHUB_WORKSPACE}"
-source "${SAGA_PATCH_DIR}/functions.sh"
-cd "$SAGA_PATCH_DIR"
+source "${SAGA_MOTOR_DIR}/functions.sh"
+cd "$SAGA_MOTOR_DIR"
 
 BUILD_OUTCOME="$1"
 shift
@@ -75,7 +80,7 @@ esac
 # T22: build que falhou porque um patch não aplica vira issue própria
 # (o que falhou + hunks rejeitados), com ou sem ref candidato.
 # shellcheck source=/dev/null
-source "${SAGA_PATCH_DIR}/kernel/checkpoint/patch_issue.sh"
+source "${SAGA_MOTOR_DIR}/kernel/checkpoint/patch_issue.sh"
 [ "$BUILD_OUTCOME" = "failure" ] && { report_patch_failure || true; }
 
 # Componentes deste job em cada situação
@@ -163,7 +168,7 @@ class_label() {
 # Escrita no manifest (fetch-rebase-push com retry) — kernel/checkpoint/manifest_io.sh
 # ------------------------------------------------------
 # shellcheck source=/dev/null
-source "${SAGA_PATCH_DIR}/kernel/checkpoint/manifest_io.sh"
+source "${SAGA_MOTOR_DIR}/kernel/checkpoint/manifest_io.sh"
 manifest_git_setup
 
 # Abre (ou comenta) uma issue pra componente quebrado, deduplicada por título.

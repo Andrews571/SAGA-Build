@@ -7,18 +7,18 @@
 # (Download + About Kernel link) → discussion group.
 # Called from the notify-channel job after all builds have finished.
 
-BANNER_DIR="${SAGA_PATCH_DIR}/release/telegram"
+BANNER_DIR="${GITHUB_WORKSPACE:-.}/release/telegram"
 
 # Run standalone (bash release/telegram/channel_post.sh) from notify-channel,
 # unlike telegram.sh which is sourced from build.sh's run_release() — so
 # log/warn/error/retry() aren't in scope until sourced explicitly here.
 # shellcheck source=functions.sh
-source "${SAGA_PATCH_DIR}/functions.sh"
+source "${GITHUB_WORKSPACE:-.}/functions.sh"
 # Source non-sensitive Telegram config
 # shellcheck source=release/telegram/config.sh
-source "${SAGA_PATCH_DIR}/release/telegram/config.sh"
+source "${GITHUB_WORKSPACE:-.}/release/telegram/config.sh"
 # shellcheck source=release/telegram/common.sh
-source "${SAGA_PATCH_DIR}/release/telegram/common.sh"
+source "${GITHUB_WORKSPACE:-.}/release/telegram/common.sh"
 
 TELEGRAM_API_TIMEOUT="${TELEGRAM_API_TIMEOUT:-60}"
 TELEGRAM_MAX_RETRIES="${TELEGRAM_MAX_RETRIES:-3}"
@@ -200,7 +200,7 @@ VARIANT_LINKS_JSON="$VARIANT_LINKS_JSON" \
 VARIANT_REPORTS_JSON="$VARIANT_REPORTS_JSON" \
 GITHUB_RUN_NUMBER="${GITHUB_RUN_NUMBER:-}" \
 SAGA_ADDONS_DIR="${SAGA_PATCH_DIR}/kernel/addons" \
-python3 "${SAGA_PATCH_DIR}/release/telegram/unified_caption.py" "$UNIFIED_FULL_FILE" "$UNIFIED_SHORT_FILE" \
+python3 "${GITHUB_WORKSPACE:-.}/release/telegram/unified_caption.py" "$UNIFIED_FULL_FILE" "$UNIFIED_SHORT_FILE" \
     || error "Unified post builder failed"
 
 # The banner is shown as a large link preview ABOVE the text (needs a public URL).

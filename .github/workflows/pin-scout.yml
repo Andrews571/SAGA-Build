@@ -49,6 +49,13 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # EcoSystem — o scout_precheck.sh lê o manifest de pins de lá.
+      - name: "Fetch EcoSystem"
+        uses: ./.github/actions/fetch-ecosystem
+        with:
+          gh-token: ${{ secrets.PERSONAL_TOKEN }}
+          ref: main
+
       # Cheap check (git ls-remote, no build): is there any upstream commit that
       # scout.sh would turn into a candidate? If not, skip the 3-variant Warm Run.
       # Fail-open: if the check itself breaks, the Warm Run is dispatched anyway.
@@ -57,6 +64,7 @@ jobs:
         env:
           KERNEL_VERSION: ${{ inputs.kernel_version || '6.1' }}
           FORCE: ${{ inputs.force || 'false' }}
+          SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
         run: bash "$GITHUB_WORKSPACE/kernel/checkpoint/scout_precheck.sh"
 
       - name: "Trigger build.yml (Warm Run, test_candidates=true)"
@@ -119,8 +127,16 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # EcoSystem — os addon.meta (kernel/addons) moram lá agora.
+      - name: "Fetch EcoSystem"
+        uses: ./.github/actions/fetch-ecosystem
+        with:
+          gh-token: ${{ secrets.PERSONAL_TOKEN }}
+          ref: main
+
       - name: "Compare upstreams with addon.meta"
         env:
           GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
         run: bash "$GITHUB_WORKSPACE/kernel/checkpoint/addon_watch.sh" check --report

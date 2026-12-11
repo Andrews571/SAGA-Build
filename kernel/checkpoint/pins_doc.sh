@@ -13,11 +13,14 @@
 #  - Confirmação: `.<comp>.verified` ({run, at, boot, tag, channel})
 
 set -uo pipefail
+# Desde a divisão EcoSystem: ROOT (manifests) = clone do EcoSystem
+# (SAGA_PATCH_DIR); components.sh mora no motor (SAGA_MOTOR_DIR).
 ROOT="${SAGA_PATCH_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+MOTOR="${SAGA_MOTOR_DIR:-${ROOT}}"
 
 # Tabela única de componentes (kernel/checkpoint/components.sh)
 # shellcheck source=/dev/null
-source "${ROOT}/kernel/checkpoint/components.sh"
+source "${MOTOR}/kernel/checkpoint/components.sh"
 declare -A WEB
 for row in "${SAGA_COMPONENTS[@]}"; do
   IFS='|' read -r k url _ <<<"$row"; WEB[$k]="${url%.git}"

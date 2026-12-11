@@ -150,9 +150,11 @@ resolve_kernel_source() {
 }
 
 # Sources every *.sh in setup/, in order. Shared by build.sh and arsenal.sh.
+# setup/ belongs to the MOTOR (SAGA-Build), not the EcoSystem — hence
+# SAGA_MOTOR_DIR here (SAGA_PATCH_DIR points at the EcoSystem clone).
 run_setup() {
     echo "::group::📦 Setup"
-    for script in "${SAGA_PATCH_DIR}/setup/"*.sh; do
+    for script in "${SAGA_MOTOR_DIR}/setup/"*.sh; do
         source "$script" || error "Setup failed: $(basename "$script")"
     done
     echo "::endgroup::"

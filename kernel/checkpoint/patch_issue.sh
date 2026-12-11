@@ -25,7 +25,7 @@ patch_last_error() {
 
 # Rejected hunks from patch(1): "### path" + first lines of each .rej, truncated.
 patch_rej_excerpt() {
-  local root="${KERNEL_SRC:-${SAGA_PATCH_DIR:-.}/workspace/kernel/common}" out="" f n=0
+  local root="${KERNEL_SRC:-${SAGA_MOTOR_DIR:-.}/workspace/kernel/common}" out="" f n=0
   [ -d "$root" ] || return 0
   while IFS= read -r f; do
     n=$(( n + 1 )); [ "$n" -gt 12 ] && break

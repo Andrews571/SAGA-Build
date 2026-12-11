@@ -7,13 +7,13 @@
 TELEGRAM_API_TIMEOUT="${TELEGRAM_API_TIMEOUT:-60}"
 TELEGRAM_MAX_RETRIES="${TELEGRAM_MAX_RETRIES:-3}"
 TELEGRAM_MAX_FILE_BYTES=$((50 * 1024 * 1024))
-CAPTION_BUILDER="${SAGA_PATCH_DIR}/release/telegram/caption.py"
+CAPTION_BUILDER="${SAGA_MOTOR_DIR:?SAGA_MOTOR_DIR must be set}/release/telegram/caption.py"
 
 # Source non-sensitive Telegram config (chat ID, thread IDs, channel ID)
 # shellcheck source=release/telegram/config.sh
-source "${SAGA_PATCH_DIR}/release/telegram/config.sh"
+source "${SAGA_MOTOR_DIR}/release/telegram/config.sh"
 # shellcheck source=release/telegram/common.sh
-source "${SAGA_PATCH_DIR}/release/telegram/common.sh"
+source "${SAGA_MOTOR_DIR}/release/telegram/common.sh"
 
 # ------------------------------------------------------
 # Guard clauses
@@ -118,6 +118,10 @@ fi
 CAPTION_GROUP_FILE="/tmp/telegram_caption_group.txt"
 CAPTION_CHANNEL_FILE="/tmp/telegram_caption_channel.txt"
 
+# Addons moram no clone do EcoSystem (SAGA_PATCH_DIR) — o caption.py lê as
+# versões deles dali via SAGA_ADDONS_DIR (default relativo ao CWD não basta
+# mais, o CWD é o workspace do motor).
+SAGA_ADDONS_DIR="${SAGA_PATCH_DIR:?SAGA_PATCH_DIR must be set}/kernel/addons" \
 LINUX_VER="$LINUX_VER" \
 BUILD_SYSTEM_DISPLAY="$BUILD_SYSTEM_DISPLAY" \
 COMPILER_STRING="${COMPILER_STRING:-N/A}" \

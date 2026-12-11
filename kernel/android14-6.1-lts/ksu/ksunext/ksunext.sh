@@ -13,7 +13,7 @@ KSU_DIR="${KERNEL_SRC}/KernelSU-Next"
 PATCHER_DIR="${SAGA_PATCH_DIR}/kernel/android14-6.1-lts/ksu/ksunext"
 
 # shellcheck source=/dev/null
-source "${SAGA_PATCH_DIR}/kernel/checkpoint/ksu_fetch.sh"
+source "${SAGA_MOTOR_DIR:?SAGA_MOTOR_DIR must be set (motor repo root)}/kernel/checkpoint/ksu_fetch.sh"
 
 # ======================================================
 # 1. KernelSU-Next
