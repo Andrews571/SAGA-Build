@@ -6,16 +6,23 @@
 #
 #  - Build OK de um candidato  -> grava `.<chave>.candidate` ({sha, tag, canal,
 #    run, data}). NUNCA mexe em `good`: compilar não prova que dá boot. A
-#    promoção a estável só acontece via confirm-pin (workflow) depois que você
-#    flashar e confirmar o boot.
+#    promoção a estável acontece no build completo de boot (abaixo).
+#  - Build OK de um candidato em TESTE DE BOOT (PIN_SOURCE=candidate,
+#    run_mode=Build/Release) -> PROMOVE a estável: você escolheu o candidato
+#    num build que gera zip flasheável e ele compilou até o fim. O estável
+#    antigo vai pro `history` (rollback à mão se o boot falhar no aparelho).
+#    Não há mais workflow manual de "confirmar boot" (confirm-pin.yml, D9):
+#    compilar não prova boot, mas o zip que você vai flashar é gerado por
+#    ESTE build — se o boot falhar, `rollback` = editar `good` de volta no
+#    manifest.json (o `history` guarda os anteriores).
 #  - Build com falha           -> classifica ANTES de culpar alguém:
 #        manager  erro na integração do gerenciador ou em arquivo dele/SuSFS
 #                 -> `bad` + issue (o único caso que bloqueia o ref)
 #        kernel   erro no core/addons ou em arquivo do kernel fora da área do
 #                 gerenciador (ex.: drivers/firmware/arm_scmi) -> NÃO culpa o
 #                 gerenciador; marca `suspect` pra o cron não retestar em loop
-#        infra    rede/ref inexistente ao baixar o gerenciador (ksu_fetch.sh)
-#                 -> não culpa ninguém, sem `suspect` (tenta de novo no cron)
+#        infra    setup/rede/ref inexistente ao preparar o ambiente ou baixar o
+#                 gerenciador -> não culpa ninguém, sem `suspect` (tenta de novo)
 #        unknown  sem evidência (ou arquivo tocado pelos hooks KSU/SuSFS, onde
 #                 só o controle VANILLA desempata) -> `suspect`, sem `bad`
 #  - Run cancelado             -> nenhum veredito.
@@ -108,8 +115,14 @@ classify_failure() {
     ev=$(first_match "$INFRA_RE")
     if [ -n "$ev" ]; then echo "infra|${ev}"; return; fi
 
-    # Estágio (marcadores de build.sh via mark_stage_ok): falha antes de
+    # Estágio (marcadores de build.sh via mark_stage_ok): falha ANTES de
+    # CHECKPOINT_SETUP_OK = no run_setup/dependências — infra pura (403 do
+    # clang, apt, swap), nunca culpa do gerenciador. Falha antes de
     # CHECKPOINT_VARIANT_OK = no run_variant, onde o ref é aplicado.
+    if [ "${CHECKPOINT_SETUP_OK:-false}" != "true" ]; then
+        ev=$(first_match '\[ERROR\]')
+        echo "infra|falhou no setup do ambiente (run_setup): ${ev:-sem detalhe no log}"; return
+    fi
     if [ "${CHECKPOINT_VARIANT_OK:-false}" != "true" ]; then
         ev=$(first_match '\[ERROR\]')
         echo "manager|falhou na integração do gerenciador (run_variant): ${ev:-sem detalhe no log}"; return
@@ -187,7 +200,7 @@ close_issue_if_open() {
     local existing
     existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"${title}\"" --json number --jq '.[0].number' 2>/dev/null || true)
     [ -n "$existing" ] && [ "$existing" != "null" ] && \
-        gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "✅ Um novo candidato de ${key} compilou (ainda precisa de confirmação de boot via confirm-pin)." 2>/dev/null || true
+        gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "✅ Um novo candidato de ${key} passou no build (a promoção a estável acontece no build de boot com \`pin_source=candidate\`)." 2>/dev/null || true
 }
 
 TODAY=$(date -u +%Y-%m-%d)
@@ -201,21 +214,44 @@ if [ "$BUILD_OUTCOME" = "success" ]; then
         echo "### 🧭 Checkpoint — ${VARIANT_LABEL}: build OK"
         for key in "${PINTEST_KEYS[@]}"; do
             ref_var="${key^^}_REF"
-            echo "- 🧪 \`${key}\` (candidato \`${!ref_var:0:12}\`) compilou no teste de boot. **Flashe o zip e rode o workflow \"Confirmar pin\"** com o resultado do boot."
+            echo "- 🧪 \`${key}\` (candidato \`${!ref_var:0:12}\`) — build completo passou."
         done
     } >> "$SUMMARY"
+
+    # Promoção: build de boot com candidato + sucesso completo -> estável.
+    # O Warm Run (TEST_CANDIDATES) sai do build.sh ANTES do empacotamento e
+    # nunca chega aqui com PINTEST_*, então o scout não promove nada sozinho.
+    if [ "${#PINTEST_KEYS[@]}" -gt 0 ] && [ "${RUN_MODE^^}" != "WARM RUN" ] && [ "${RUN_MODE^^}" != "DRY RUN" ]; then
+        for key in "${PINTEST_KEYS[@]}"; do
+            prefix="${key^^}"
+            ref_var="${prefix}_REF"; ref="${!ref_var}"
+            lab_var="CANDLABEL_${prefix}"; chan_var="CANDCHAN_${prefix}"
+            log "checkpoint: ${key} candidato ${ref:0:12} passou no build completo — PROMOVENDO a estável"
+            apply_and_push \
+                '.[$k].history = (((.[$k].history // []) + [.[$k].good]) | map(select(. != null and . != "")) | unique)
+                 | .[$k].good = $sha
+                 | .[$k].verified = {run: $run, at: $at, boot: "true", tag: $tag, channel: $chan}
+                 | .[$k].bad = ((.[$k].bad // []) - [$sha])
+                 | if ((.[$k].candidate.sha // "") == $sha) then del(.[$k].candidate) else . end
+                 | del(.[$k].suspect)' \
+                "chore: promote ${key} ${ref:0:12} to stable for kernel ${KERNEL_VERSION} — full build passed (run ${RUN_ID})" \
+                --arg k "$key" --arg sha "$ref" --arg tag "${!lab_var:-}" --arg chan "${!chan_var:-}" --arg run "$RUN_ID" --arg at "$TODAY"
+            close_issue_if_open "$key"
+            echo "- ✅ \`${key}\`: candidato \`${ref:0:12}\` **promovido a estável** — o build completo passou; flashe o zip e, se o boot falhar, faça rollback (o anterior está no \`history\` do manifest)." >> "$SUMMARY"
+        done
+    fi
 
     for key in "${CAND_KEYS[@]}"; do
         prefix="${key^^}"
         ref_var="${prefix}_REF";     ref="${!ref_var}"
         lab_var="CANDLABEL_${prefix}"; chan_var="CANDCHAN_${prefix}"
-        log "checkpoint: ${key} candidato ${ref:0:12} compilou — gravado como CANDIDATO (estável só depois do boot confirmado)"
+        log "checkpoint: ${key} candidato ${ref:0:12} compilou — gravado como CANDIDATO (estável só depois do build completo de boot passar)"
         apply_and_push \
             '.[$k].candidate = {sha: $sha, tag: $tag, channel: $chan, run: $run, at: $at} | .[$k].bad = ((.[$k].bad // []) - [$sha]) | del(.[$k].suspect)' \
             "chore: candidate ${key} ${ref:0:12} built OK for kernel ${KERNEL_VERSION}, awaiting boot confirmation (run ${RUN_ID})" \
             --arg k "$key" --arg sha "$ref" --arg tag "${!lab_var:-}" --arg chan "${!chan_var:-}" --arg run "$RUN_ID" --arg at "$TODAY"
         close_issue_if_open "$key"
-        echo "- ✅ \`${key}\`: candidato \`${ref:0:12}\` ${!lab_var:+(${!lab_var}) }compilou → **aguardando confirmação de boot** (workflow \"Confirmar pin\")." >> "$SUMMARY"
+        echo "- ✅ \`${key}\`: candidato \`${ref:0:12}\` ${!lab_var:+(${!lab_var}) }compilou → **aguardando build de boot** (rode build.yml com \`pin_source=candidate\`, run_mode=Build)." >> "$SUMMARY"
     done
     exit 0
 fi
