@@ -152,13 +152,34 @@ rm -f "$CAPTION_GROUP_FILE" "$CAPTION_CHANNEL_FILE"
 # ------------------------------------------------------
 if [ -n "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
     log "🧪 Rehearsal mode: sending ${ZIP_NAME} to the private test group"
+    GROUP_MESSAGE_ID=""
     if telegram_api_call "sendDocument" /tmp/telegram_response.json "Telegram test group send" \
             -F "chat_id=${TELEGRAM_CHAT_ID_TEST}" \
             -F "parse_mode=MarkdownV2" \
             -F "document=@${ZIP_PATH};filename=${ZIP_NAME}" \
             -F "caption=${CAPTION}"; then
-        log "Test group sent ✅"
+        GROUP_MESSAGE_ID=$(echo "$TG_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['result']['message_id'])" 2>/dev/null || echo "")
+        log "Test group sent ✅ (message_id=${GROUP_MESSAGE_ID})"
     fi
+    # Save the variant link so the unified channel post (notify-channel,
+    # also in rehearsal mode) can aggregate all variants of this run.
+    # Message links in a private supergroup use the same t.me/c/... shape
+    # as the production discussion group — usable by whoever is in the group.
+    if [ "$RUN_MODE_UPPER" = "RELEASE" ] && [ -n "$GROUP_MESSAGE_ID" ]; then
+        VARIANT_KEY="${KERNEL_VARIANT}"
+        if [ "${SUSFS_ENABLED:-false}" = "true" ] && [ "$KERNEL_VARIANT" != "VANILLA" ]; then
+            VARIANT_KEY="${KERNEL_VARIANT}_SUSFS"
+        fi
+        CI_GROUP_INTERNAL_ID="${TELEGRAM_CHAT_ID_TEST#-100}"
+        GROUP_MSG_LINK="https://t.me/c/${CI_GROUP_INTERNAL_ID}/${GROUP_MESSAGE_ID}"
+        LINKS_DIR="${GITHUB_WORKSPACE}/variant-links"
+        mkdir -p "$LINKS_DIR"
+        ZIP_SIZE_BYTES="$(stat -c%s "${ZIP_PATH:-/nonexistent}" 2>/dev/null || echo 0)"
+        ZIP_SHA256="$(sha256sum "${ZIP_PATH:-/nonexistent}" 2>/dev/null | cut -d' ' -f1)"
+        echo "{\"variant\":\"${VARIANT_KEY}\",\"link\":\"${GROUP_MSG_LINK}\",\"linux_ver\":\"${LINUX_VER}\",\"kernel_version\":\"${KERNEL_VERSION}\",\"ksu_version\":\"${KERNEL_VARIANT_VERSION}\",\"bore_version\":\"${BORE_VERSION:-}\",\"adios_version\":\"${ADIOS_VERSION:-}\",\"build_system\":\"${BUILD_SYSTEM_DISPLAY:-}\",\"compiler\":\"${COMPILER_STRING:-}\",\"lto\":\"${LTO_MODE:-}\",\"zip_size\":${ZIP_SIZE_BYTES:-0},\"zip_sha256\":\"${ZIP_SHA256:-}\",\"build_seconds\":${BUILD_SECONDS:-0}}" > "${LINKS_DIR}/${VARIANT_KEY}.json"
+        log "Variant link saved (rehearsal) → ${LINKS_DIR}/${VARIANT_KEY}.json ✅"
+    fi
+    rm -f /tmp/telegram_response.json
     return 0
 fi
 
