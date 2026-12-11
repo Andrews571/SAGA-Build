@@ -5,6 +5,19 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M23 — Testes da migração na branch `feat/ecosystem-consumer` (Dry Run → Warm Run → Build)
+**Arquivos:** `release/zip_check.sh`, repos `SAGA-Cache`/`SAGA-Releases-Test` (init), variável `TELEGRAM_CHAT_ID_TEST`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| `zip_check.sh` pula tamanho/banner no Dry Run | O Dry Run agora chega ao empacotamento (upload de ccache/checkpoint ficaram downstream), e o placeholder de ~50 bytes do `write_dry_run_image` era barrado pelo mínimo de 5 MiB do T16 — mas o zip de Dry Run nunca é publicado | Quando `DRY_RUN=true`: valida só estrutura (integro, `anykernel.sh`, imagem presente); builds reais mantêm o check completo. Achado no Dry Run da migração (run 48797531260) |
+| Init dos repos privados `SAGA-Cache` e `SAGA-Releases-Test` | GitHub recusa criar a primeira release em repo sem commits ("Repository is empty", HTTP 422) — o upload de ccache do Dry Run #1 falhou nisso | README de 1 commit via API `PUT /contents` em cada repo |
+| Variável de repo `TELEGRAM_CHAT_ID_TEST` | Posts de ensaio vão ao grupo privado SAGA-TESTs (briefing D7); canal público só com confirmação explícita | Passo one-off no lint (revertido no commit seguinte) leu `getUpdates`, casou o grupo pelo título e gravou a variável — o id nunca apareceu em log (repo público) |
+
+**Resultados dos testes (2026-12-11):** Dry Run com `pin_source=candidate` 4/4 variantes ✅ (clone do EcoSystem, pins, ccache no SAGA-Cache, checkpoint OK). Warm Run: VANILLA ✅, RESUKISU ✅ na segunda tentativa (1 runner caiu — intermitência do GitHub), SUKISU ✅. KSUNEXT: `good` morto upstream (pershoot reescreveu a branch) — build com candidato em andamento para promover. Sem nenhum erro causado pela migração em si.
+
+---
+
 ## M22 — Fase 2 do briefing: motor consome o repo privado SAGA-EcoSystem
 **Arquivos:** `.github/actions/fetch-ecosystem/action.yml` (novo), `.github/workflows/build.yml`, `.github/workflows/pin-scout.yml`, `.github/workflows/lint.yml`, `build.sh`, `arsenal.sh`, `functions.sh`, `setup/00_paths.sh`, `setup/03_clang.sh`, `kernel/checkpoint/{engine,scout,manifest_io,pins_doc,scout_precheck,patch_issue}.sh`, `kernel/android14-6.1-lts/ksu/*/*.sh`, `release/{anykernel.sh,changelog.py,telegram/{telegram,channel_post,failure_alert}.sh}`, `docs/{ARQUITETURA,PIN-SCOUT}.md`, `.gitignore`
 
