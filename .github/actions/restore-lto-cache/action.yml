@@ -12,7 +12,7 @@ inputs:
   gh-token:
     required: true
   cache-repo:
-    description: "Repo holding the "cache" release (private SAGA-Cache)"
+    description: "Repo holding the 'cache' release (private SAGA-Cache)"
     required: false
     default: ${{ github.repository }}
 runs:
