@@ -6,9 +6,9 @@
 # KernelSU-Next) a partir do kernel/<android>-<versão>-lts/manifest.json.
 #
 # Cada componente tem 3 estados no manifest (ver docs/PIN-SCOUT.md):
-#   good       ESTÁVEL — build E boot confirmados (confirm-pin). É o que builds
-#              normais e Release usam.
-#   candidate  COMPILOU (Pin Scout) mas ainda NÃO foi testado em boot. Nunca é
+#   good       ESTÁVEL — promovido por um build completo com o candidato
+#              (pin_source=candidate). É o que builds normais e Release usam.
+#   candidate  COMPILOU (Pin Scout) mas ainda NÃO foi promovido. Nunca é
 #              usado por builds normais.
 #   bad        lista de refs que falharam (por culpa do gerenciador) — ignorados.
 #
@@ -16,8 +16,9 @@
 #  A) ESTÁVEL — padrão. Vale para Release (travado, não dá pra mudar) e para
 #     qualquer build manual sem flags: usa `good`. Nunca consulta o upstream.
 #  B) TESTE DE BOOT — PIN_SOURCE=candidate (e não Release): usa o candidato
-#     pendente (se houver; senão cai no estável). Serve pra gerar o zip que
-#     você flasha pra confirmar o boot. Não grava nada no manifest.
+#     pendente (se houver; senão cai no estável). Gera o zip que você flasha;
+#     se o build completo passar, o engine.sh PROMOVE o candidato a estável
+#     no mesmo run (o estável antigo vai pro history).
 #  C) SCOUT — TEST_CANDIDATES=true (só o workflow pin-scout.yml): resolve o
 #     ALVO do canal do componente (release estável dos devs ou ponta da
 #     branch — ver components.sh) e, se ele for novo (≠ estável, ≠ candidato
@@ -80,7 +81,7 @@ resolve_component() {
 
     case "$SCOUT_MODE" in
     stable)
-        [ -n "$good" ] || error "scout: não existe pin estável (good) pra ${key} — rode o Pin Scout e confirme um candidato (confirm-pin), ou preencha o manifest.json à mão."
+        [ -n "$good" ] || error "scout: não existe pin estável (good) pra ${key} — rode o Pin Scout (grava candidato) e depois um Build com pin_source=candidate para promovê-lo, ou preencha o manifest.json à mão."
         ref="$good"
         note="estável"
         ;;
@@ -114,8 +115,8 @@ resolve_component() {
             fi
         elif [ -n "$cand_sha" ] && [ "$latest" = "$cand_sha" ]; then
             ref="$good"
-            note="alvo ${label} já compilou e aguarda boot (use confirm-pin)"
-            [ -n "$good" ] || error "scout: ${key} tem candidato pendente mas nenhum estável — use confirm-pin (boot-ok) ou preencha o good."
+            note="alvo ${label} já compilou e aguarda o build de boot (pin_source=candidate)"
+            [ -n "$good" ] || error "scout: ${key} tem candidato pendente mas nenhum estável — rode um Build com pin_source=candidate para promovê-lo, ou preencha o good."
         else
             is_bad=$(echo "$bad_list" | jq --arg sha "$latest" 'any(. == $sha)')
             if [ "$is_bad" = "true" ]; then

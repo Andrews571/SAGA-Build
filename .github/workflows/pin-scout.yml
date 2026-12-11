@@ -4,10 +4,11 @@ name: "🔭 Pin Scout (upstream candidate check)"
 # (release estável dos devs ou ponta da branch, conforme o canal de cada
 # componente — kernel/checkpoint/components.sh) e CARREGAR como `candidate` no
 # manifest.json as que compilam. Compilar NÃO promove nada: o candidato só vira
-# estável (`good`) depois que você testa o boot e roda o workflow
-# "✅ Confirmar pin". Fica totalmente separado dos dispatches manuais do
-# build.yml: testes de addon/patch usam sempre o último estável confirmado,
-# a menos que alguém ligue test_candidates à mão.
+# estável (`good`) num build completo com `pin_source=candidate` que passa
+# (engine.sh promove sozinho; se o boot falhar no aparelho, rollback = editar o
+# `good` de volta usando o `history` do manifest). Fica totalmente separado dos
+# dispatches manuais do build.yml: testes de addon/patch usam sempre o último
+# estável confirmado, a menos que alguém ligue test_candidates à mão.
 #
 # Como funciona: este workflow não reimplementa o scout.sh/engine.sh — só
 # dispara o build.yml como um clique humano em "Run workflow" (via API) com

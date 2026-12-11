@@ -2,7 +2,7 @@
 # ======================================================
 # 📝 manifest_io — escrita segura do manifest.json
 # ======================================================
-# Usado por engine.sh (veredito do build) e confirm_pin.sh (veredito do boot).
+# Usado por engine.sh (vereditos do build: candidato, promoção, ruim).
 # Jobs da matriz e workflows diferentes podem escrever o manifest.json ao mesmo
 # tempo, então toda escrita passa por um loop fetch-rebase-push com retry.
 #
