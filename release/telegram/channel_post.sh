@@ -30,11 +30,24 @@ if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
     warn "Skipping channel post: TELEGRAM_BOT_TOKEN not set"
     exit 0
 fi
-if [ -z "${TELEGRAM_CHANNEL_ID:-}" ]; then
+
+# ------------------------------------------------------
+# Rehearsal mode (briefing D7): when the repository variable
+# TELEGRAM_CHAT_ID_TEST is set, posts go to the private test group
+# instead of the public channel + discussion group. Nothing lands in the
+# public channel unless the variable is unset. Same env also guards the
+# guard clauses below — the private group is a plain chat, not a channel,
+# so TELEGRAM_CHANNEL_ID/TELEGRAM_DISCUSSION_ID are irrelevant in rehearsal.
+# ------------------------------------------------------
+if [ -n "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
+    log "🧪 Rehearsal mode: TELEGRAM_CHAT_ID_TEST is set — posting to the private test group only"
+fi
+
+if [ -z "${TELEGRAM_CHANNEL_ID:-}" ] && [ -z "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
     warn "Skipping channel post: TELEGRAM_CHANNEL_ID not set in config.sh"
     exit 0
 fi
-if [ -z "${TELEGRAM_DISCUSSION_ID:-}" ]; then
+if [ -z "${TELEGRAM_DISCUSSION_ID:-}" ] && [ -z "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
     warn "Skipping channel post: TELEGRAM_DISCUSSION_ID not set in config.sh"
     exit 0
 fi
@@ -232,8 +245,15 @@ send_unified_post() {
 }
 
 POST_FAILED=""
-send_unified_post "${TELEGRAM_CHANNEL_ID}"    "channel" || POST_FAILED="${POST_FAILED} channel"
-send_unified_post "${TELEGRAM_DISCUSSION_ID}" "chat"    || POST_FAILED="${POST_FAILED} chat"
+if [ -n "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
+    # Rehearsal: one post to the private test group, nothing public.
+    # Photos work in groups just like in channels, so the same
+    # send_unified_post flow is reused verbatim.
+    send_unified_post "${TELEGRAM_CHAT_ID_TEST}" "test group" || POST_FAILED="${POST_FAILED} test-group"
+else
+    send_unified_post "${TELEGRAM_CHANNEL_ID}"    "channel" || POST_FAILED="${POST_FAILED} channel"
+    send_unified_post "${TELEGRAM_DISCUSSION_ID}" "chat"    || POST_FAILED="${POST_FAILED} chat"
+fi
 
 rm -f "$UNIFIED_FULL_FILE" "$UNIFIED_SHORT_FILE" /tmp/tg_unified_channel.json /tmp/tg_unified_chat.json
 [ -z "$POST_FAILED" ] || error "Unified post failed for:${POST_FAILED}"

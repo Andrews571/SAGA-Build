@@ -40,6 +40,24 @@ if [ ! -f "${ZIP_PATH:-}" ]; then
     return 0
 fi
 
+# ------------------------------------------------------
+# Rehearsal mode (briefing D7): while TELEGRAM_CHAT_ID_TEST is set, the
+# per-variant zips go to the private test group as a plain message (no
+# topic thread — the test group has no topics). The public group/channel
+# receive nothing until the variable is unset.
+# ------------------------------------------------------
+if [ -n "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
+    log "🧪 Rehearsal mode: sending ${ZIP_NAME} to the private test group"
+    if telegram_api_call "sendDocument" /tmp/telegram_response.json "Telegram test group send" \
+            -F "chat_id=${TELEGRAM_CHAT_ID_TEST}" \
+            -F "parse_mode=MarkdownV2" \
+            -F "document=@${ZIP_PATH};filename=${ZIP_NAME}" \
+            -F "caption=${CAPTION}"; then
+        log "Test group sent ✅"
+    fi
+    return 0
+fi
+
 # Pick the destination topic from RUN_MODE. Warm Run mode never reaches this
 # script (build.sh exits before run_release), and Dry Run returns above
 # before this point — so only Build/Release are valid here, anything else

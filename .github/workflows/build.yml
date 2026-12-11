@@ -366,6 +366,9 @@ jobs:
       SAGA_API_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID:            ${{ vars.TELEGRAM_CHAT_ID }}
+      # Rehearsal (briefing D7): while set, per-variant posts go ONLY to the
+      # private test group — public channel/group receive nothing.
+      TELEGRAM_CHAT_ID_TEST:       ${{ vars.TELEGRAM_CHAT_ID_TEST }}
       TELEGRAM_THREAD_ID_TEST:     ${{ vars.TELEGRAM_THREAD_ID_TEST }}
       TELEGRAM_THREAD_ID_RELEASE:  ${{ vars.TELEGRAM_THREAD_ID_RELEASE }}
       USE_KERNEL_CACHE:            "true"
@@ -659,7 +662,10 @@ jobs:
           KERNEL_VERSION:  ${{ inputs.kernel_version }}
           MANUAL:          ${{ inputs.changelog }}
           LINKS_DIR:       /tmp/variant-links
-          RELEASES_REPO:   Andrews571/SAGA-Releases
+          # Release rehearsal (briefing D6): point to SAGA-Releases-Test by
+          # setting the repository variable RELEASES_REPO_TEST_MODE below —
+          # see the publish-kernel-release job for the full note.
+          RELEASES_REPO:   ${{ vars.RELEASES_REPO || 'Andrews571/SAGA-Releases' }}
           ECOSYSTEM_DIR:   ${{ github.workspace }}/ecosystem
         run: python3 release/changelog.py
 
@@ -696,6 +702,10 @@ jobs:
           TELEGRAM_CHAT_ID:           ${{ vars.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHANNEL_ID:        ${{ vars.TELEGRAM_CHANNEL_ID }}
           TELEGRAM_THREAD_ID_RELEASE: ${{ vars.TELEGRAM_THREAD_ID_RELEASE }}
+          # Rehearsal (briefing D7): while this variable is set, the channel
+          # post goes ONLY to the private test group and nothing is sent to
+          # the public channel. Unset it for a real release.
+          TELEGRAM_CHAT_ID_TEST:      ${{ vars.TELEGRAM_CHAT_ID_TEST }}
           SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
           LINKS_DIR:           /tmp/variant-links
           KERNEL_VERSION:      ${{ inputs.kernel_version }}
@@ -755,7 +765,13 @@ jobs:
         env:
           GH_TOKEN:           ${{ secrets.SAGA_RELEASES_TOKEN }}
           LINKS_DIR:          /tmp/variant-links
-          RELEASES_REPO:      Andrews571/SAGA-Releases
+          # Release rehearsal (briefing D6): default stays the production
+          # repo; set the repository VARIABLE RELEASES_REPO to
+          # "Andrews571/SAGA-Releases-Test" during rehearsals, then remove
+          # the variable (or set it back) to publish for real. The variable
+          # never lands in the yaml, so a rehearsal branch can't ship by
+          # accident.
+          RELEASES_REPO:      ${{ vars.RELEASES_REPO || 'Andrews571/SAGA-Releases' }}
           ZIP_DIR:            /tmp/kernels
           ADDON_PROFILE:      ${{ inputs.addon_profile }}
           ADDONS:             ${{ needs.prepare-matrix.outputs.addons }}
