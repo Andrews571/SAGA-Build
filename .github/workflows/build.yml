@@ -439,6 +439,7 @@ jobs:
           lto-mode:     ${{ inputs.lto_mode }}
           default-ref:    ${{ github.event.repository.default_branch }}
           gh-token:       ${{ secrets.PERSONAL_TOKEN }}
+          cache-repo:     Andrews571/SAGA-Cache
 
       - name: "Disk Usage"
         run: df -h && du -sh ~/kernel-cache/ 2>/dev/null || true
@@ -548,6 +549,7 @@ jobs:
           lto-asset-name: lto-data-${{ inputs.kernel_version }}-${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}-${{ steps.setup-build-env.outputs.clang-variant-upper }}${{ inputs.lto_mode != 'NONE' && format('-{0}', inputs.lto_mode) || '' }}-${{ needs.prepare-matrix.outputs.safe_ref }}.tar.zst
           ccache-filename: ccache-data-${{ inputs.kernel_version }}-${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}-${{ steps.setup-build-env.outputs.clang-variant-upper }}${{ inputs.lto_mode != 'NONE' && format('-{0}', inputs.lto_mode) || '' }}-${{ needs.prepare-matrix.outputs.safe_ref }}.tar.zst
           gh-token:       ${{ secrets.PERSONAL_TOKEN }}
+          cache-repo:     Andrews571/SAGA-Cache
 
       - name: "Upload Variant Link"  # for channel post aggregation
         if: inputs.run_mode == 'Release'

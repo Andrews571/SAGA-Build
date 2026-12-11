@@ -17,12 +17,14 @@ name: "🔭 Pin Scout (upstream candidate check)"
 # Detalhes: docs/PIN-SCOUT.md.
 
 on:
-  schedule:
-    # Every 6 hours. Adjust freely — this only costs runner minutes when
-    # upstream actually has something new to test (scout.sh no-ops back
-    # to the pin otherwise), so tightening this doesn't waste much even
-    # at higher frequency. Cron is always UTC.
-    - cron: "0 */6 * * *"
+  # PAUSED (briefing: pausar Pin Scout nas Fases 2-4 da migração EcoSystem).
+  # Reativar = descomentar o cron abaixo quando a migração passar nos testes.
+  # schedule:
+  #   # Every 6 hours. Adjust freely — this only costs runner minutes when
+  #   # upstream actually has something new to test (scout.sh no-ops back
+  #   # to the pin otherwise), so tightening this doesn't waste much even
+  #   # at higher frequency. Cron is always UTC.
+  #   - cron: "0 */6 * * *"
   workflow_dispatch:
     inputs:
       kernel_version:

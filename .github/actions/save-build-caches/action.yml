@@ -13,6 +13,10 @@ inputs:
     required: true
   gh-token:
     required: true
+  cache-repo:
+    description: "Repo holding the \"cache\" release (private SAGA-Cache)"
+    required: false
+    default: ${{ github.repository }}
 
 runs:
   using: composite
@@ -23,6 +27,7 @@ runs:
       with:
         asset-name: ${{ inputs.lto-asset-name }}
         gh-token:   ${{ inputs.gh-token }}
+        cache-repo: ${{ inputs.cache-repo }}
 
     - name: "Save ccache"
       if: always() && startsWith(inputs.build-system, 'Make')
@@ -30,3 +35,4 @@ runs:
       with:
         ccache-filename: ${{ inputs.ccache-filename }}
         gh-token:        ${{ inputs.gh-token }}
+        cache-repo:      ${{ inputs.cache-repo }}

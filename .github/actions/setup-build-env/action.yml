@@ -22,6 +22,10 @@ inputs:
     default: "main"
   gh-token:
     required: true
+  cache-repo:
+    description: "Repo holding the \"cache\" release (private SAGA-Cache)"
+    required: false
+    default: ${{ github.repository }}
 
 outputs:
   clang-variant:
@@ -117,6 +121,7 @@ runs:
         ccache-filename: ccache-data-${{ inputs.kernel-version }}-${{ inputs.kernel-variant }}${{ inputs.susfs == 'true' && '+SUSFS' || '' }}-${{ steps.clang-key.outputs.clang_variant_upper }}${{ inputs.lto-mode != 'NONE' && format('-{0}', inputs.lto-mode) || '' }}-${{ inputs.ref-name }}.tar.zst
         fallback-filenames: ${{ steps.fallbacks.outputs.ccache_fallbacks }}
         gh-token: ${{ inputs.gh-token }}
+        cache-repo: ${{ inputs.cache-repo }}
 
     - name: "Restore LTO Cache"
       if: startsWith(inputs.build-system, 'Make') && inputs.lto-mode == 'THIN'
@@ -126,3 +131,4 @@ runs:
         asset-name: lto-data-${{ inputs.kernel-version }}-${{ inputs.kernel-variant }}${{ inputs.susfs == 'true' && '+SUSFS' || '' }}-${{ steps.clang-key.outputs.clang_variant_upper }}${{ inputs.lto-mode != 'NONE' && format('-{0}', inputs.lto-mode) || '' }}-${{ inputs.ref-name }}.tar.zst
         fallback-asset-names: ${{ steps.fallbacks.outputs.lto_fallbacks }}
         gh-token:   ${{ inputs.gh-token }}
+        cache-repo: ${{ inputs.cache-repo }}

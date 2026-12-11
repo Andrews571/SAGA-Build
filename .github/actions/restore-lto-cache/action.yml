@@ -11,6 +11,10 @@ inputs:
     default: ""
   gh-token:
     required: true
+  cache-repo:
+    description: "Repo holding the "cache" release (private SAGA-Cache)"
+    required: false
+    default: ${{ github.repository }}
 runs:
   using: composite
   steps:
@@ -20,7 +24,7 @@ runs:
         GH_TOKEN: ${{ inputs.gh-token }}
         IN_ASSET_NAME: ${{ inputs.asset-name }}
         IN_FALLBACKS: ${{ inputs.fallback-asset-names }}
-        REPO: ${{ github.repository }}
+        REPO: ${{ inputs.cache-repo }}
       run: |
         if gh release view cache --repo "$REPO" > /dev/null 2>&1; then
           candidates=("${IN_ASSET_NAME}")

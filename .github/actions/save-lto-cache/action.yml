@@ -7,6 +7,10 @@ inputs:
     required: true
   gh-token:
     required: true
+  cache-repo:
+    description: "Repo holding the \"cache\" release (private SAGA-Cache)"
+    required: false
+    default: ${{ github.repository }}
 
 runs:
   using: composite
@@ -52,9 +56,9 @@ runs:
         # under that contention, so retry with backoff instead of failing
         # (or hanging) on the first attempt.
         for i in 1 2 3; do
-          gh release view cache --repo "${{ github.repository }}" > /dev/null 2>&1 && break
+          gh release view cache --repo "${{ inputs.cache-repo }}" > /dev/null 2>&1 && break
           gh release create cache \
-            --repo "${{ github.repository }}" \
+            --repo "${{ inputs.cache-repo }}" \
             --title "Cache Storage" \
             --notes "Automated cache storage for SAGA build tools" \
             --prerelease && break
@@ -70,7 +74,7 @@ runs:
         echo "Uploading LTO cache asset..."
         for i in 1 2 3; do
           gh release upload cache "/tmp/${ASSET_NAME}" \
-            --repo "${{ github.repository }}" \
+            --repo "${{ inputs.cache-repo }}" \
             --clobber && break
           echo "⚠️ Attempt ${i}/3 to upload LTO cache failed — retrying in $((i * 5))s..."
           sleep $((i * 5))

@@ -10,6 +10,10 @@ inputs:
     default: ""
   gh-token:
     required: true
+  cache-repo:
+    description: "Repo holding the "cache" release (private SAGA-Cache)"
+    required: false
+    default: ${{ github.repository }}
 runs:
   using: composite
   steps:
@@ -19,7 +23,7 @@ runs:
         GH_TOKEN: ${{ inputs.gh-token }}
         IN_CCACHE_FILENAME: ${{ inputs.ccache-filename }}
         IN_FALLBACKS: ${{ inputs.fallback-filenames }}
-        REPO: ${{ github.repository }}
+        REPO: ${{ inputs.cache-repo }}
       run: |
         cd "${{ github.workspace }}"
         if ! gh release view cache --repo "$REPO" > /dev/null 2>&1; then
