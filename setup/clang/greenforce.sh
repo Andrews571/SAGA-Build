@@ -17,7 +17,10 @@ GF_URL=$(curl -fsSL https://raw.githubusercontent.com/greenforce-project/greenfo
 
 if [ -z "$GF_URL" ]; then
     warn "Greenforce: get_latest_url.sh unavailable — falling back to releases API"
-    GF_URL=$(curl -fsSL https://api.github.com/repos/greenforce-project/greenforce_clang/releases/latest \
+    # API only with SAGA_API_TOKEN (deliberately not GH_TOKEN — see aosp.sh)
+    GF_HDR=()
+    [ -n "${SAGA_API_TOKEN:-}" ] && GF_HDR=(-H "Authorization: Bearer ${SAGA_API_TOKEN}")
+    GF_URL=$(curl -fsSL ${GF_HDR[@]+"${GF_HDR[@]}"} https://api.github.com/repos/greenforce-project/greenforce_clang/releases/latest \
         | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((x['browser_download_url'] for x in d.get('assets',[]) if x['name'].endswith('.tar.gz')), ''))") \
         || error "Greenforce: failed to query GitHub API!"
 fi
