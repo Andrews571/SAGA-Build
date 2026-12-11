@@ -103,3 +103,33 @@ jobs:
           find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 shellcheck -S warning -f gcc || true
           echo "### actionlint + shellcheck inside run: blocks"
           actionlint || true
+
+      # ---------- TEMPORÁRIO (revert after registering the test group) ----------
+      # One-off (briefing D7): find the private test group in the bot's
+      # updates and store its chat id as TELEGRAM_CHAT_ID_TEST (never logged
+      # — this repo is public). Revert this step once it has run once.
+      - name: "🤖 Register private test group (one-off)"
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GH_PAT: ${{ secrets.PERSONAL_TOKEN }}
+          CHAT_TITLE: "SAGA-TESTs"
+        run: |
+          set -euo pipefail
+          RESP="$(curl -s --max-time 30 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")"
+          CHAT_ID="$(jq -r --arg t "$CHAT_TITLE" '[.result[].message.chat | select(.title == $t)] | last | .id' <<<"$RESP")"
+          if [ -z "$CHAT_ID" ] || [ "$CHAT_ID" = "null" ]; then
+            echo "::warning title=Telegram::group \"${CHAT_TITLE}\" not found in the bot updates (add the bot + send a message, then re-push)"
+            exit 0
+          fi
+          BODY="$(jq -n --arg n "TELEGRAM_CHAT_ID_TEST" --arg v "$CHAT_ID" '{name:$n, value:$v}')"
+          CODE="$(curl -s -o /tmp/v.json -w '%{http_code}' -X POST -H "Authorization: Bearer ${GH_PAT}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/variables" -d "$BODY")"
+          if [ "$CODE" != "201" ]; then
+            CODE="$(curl -s -o /tmp/v.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer ${GH_PAT}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/variables/TELEGRAM_CHAT_ID_TEST" -d "$BODY")"
+          fi
+          [ "$CODE" = "201" ] || [ "$CODE" = "204" ] || { echo "::warning title=Variable::HTTP ${CODE} storing TELEGRAM_CHAT_ID_TEST"; cat /tmp/v.json || true; exit 0; }
+          echo "✅ TELEGRAM_CHAT_ID_TEST saved (value hidden)"
+          curl -s --max-time 30 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=✅ Bot do SAGA conectado a este grupo. Posts de teste do SAGA-Build virão aqui (canal público só com confirmação explícita)." > /dev/null && echo "✅ confirmação enviada ao grupo"
+
