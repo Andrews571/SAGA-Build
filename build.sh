@@ -58,6 +58,12 @@ main() {
     wait_for_apt
     echo "::endgroup::"
 
+    # Marcador de estágio (engine.sh classifica a falha): tudo acima é
+    # preparo do runner/dependências — uma falha aqui (403 do clang, apt,
+    # swap) é infra pura, nunca culpa do gerenciador/SuSFS que nem entrou
+    # em cena ainda.
+    mark_stage_ok CHECKPOINT_SETUP_OK
+
     [ -d "$VERSION_PATCH_DIR" ] \
         || error "Kernel version ${KERNEL_VERSION} is not yet supported — missing ${VERSION_PATCH_DIR} (no KSU/patches implemented for this version)"
 

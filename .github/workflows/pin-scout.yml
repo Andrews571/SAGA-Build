@@ -1,18 +1,20 @@
 name: "🔭 Pin Scout (upstream candidate check)"
 
-# Only job of this workflow: keep manifest.json's "good" pins fresh by
-# testing new upstream commits, on a schedule — completely decoupled
-# from build.yml's manual dispatches. Manual patch-testing runs
-# (governor/mglru/adios-topapp/etc.) never touch an unverified
-# candidate again unless someone explicitly flips test_candidates=true
-# by hand in build.yml's own dispatch form.
+# Único trabalho deste workflow: achar versões novas dos gerenciadores root/SuSFS
+# (release estável dos devs ou ponta da branch, conforme o canal de cada
+# componente — kernel/checkpoint/components.sh) e CARREGAR como `candidate` no
+# manifest.json as que compilam. Compilar NÃO promove nada: o candidato só vira
+# estável (`good`) num build completo com `pin_source=candidate` que passa
+# (engine.sh promove sozinho; se o boot falhar no aparelho, rollback = editar o
+# `good` de volta usando o `history` do manifest). Fica totalmente separado dos
+# dispatches manuais do build.yml: testes de addon/patch usam sempre o último
+# estável confirmado, a menos que alguém ligue test_candidates à mão.
 #
-# How it works: this workflow doesn't reimplement scout.sh/engine.sh at
-# all — it just triggers build.yml the same way a human clicking "Run
-# workflow" would, via the REST API, with run_mode="Warm Run" (compile
-# check only, no artifact, no release-channel post) and
-# test_candidates=true. All the actual candidate-resolution/promotion
-# logic stays in scout.sh + engine.sh, single source of truth.
+# Como funciona: este workflow não reimplementa o scout.sh/engine.sh — só
+# dispara o build.yml como um clique humano em "Run workflow" (via API) com
+# run_mode="Warm Run" (só compila, sem artefato nem post) e
+# test_candidates=true. Toda a lógica de decisão fica no scout.sh + engine.sh.
+# Detalhes: docs/PIN-SCOUT.md.
 
 on:
   schedule:
@@ -63,17 +65,41 @@ jobs:
           GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
           KERNEL_VERSION: ${{ inputs.kernel_version || '6.1' }}
         run: |
+          # Config de referência única (P1/HANDOFF): o scout valida o
+          # candidato com a MESMA configuração que um "Run workflow"
+          # manual usa — os defaults do build.yml, lidos do próprio YAML
+          # (não duplicados aqui). Antes: Neutron + live + Default_Addons,
+          # que divergia do que o usuário builda (Greenforce + upgrade-193
+          # + Malachite) — candidatos "passavam" no scout e falhavam no
+          # build real (H1). Warm Run continua: o scout só GRAVA
+          # candidato; a promoção a estável continua exigindo o build
+          # completo com pin_source=candidate (engine.sh).
+          REF_DEFAULTS=$(python3 - <<'PY'
+          import re
+          src = open('.github/workflows/build.yml', encoding='utf-8').read()
+          def default_of(inp):
+              m = re.search(r'\n(\s+)' + re.escape(inp) + r':\s*\n(?:\1\s+#.*\n)*(?:\1\s+\w+:\s*.*\n)*?\1\s+default:\s*"?([^"\n#]+)"?', src)
+              return m.group(2).strip() if m else ''
+          for k in ('build_system', 'kernel_source', 'addon_profile', 'lto_mode', 'tick_rate'):
+              print(f'{k}={default_of(k)}')
+          PY
+          )
+          eval "$REF_DEFAULTS"
+          echo "Reference config: build_system=${build_system:-Make - Greenforce} kernel_source=${kernel_source:-live} addon_profile=${addon_profile:-Malachite_Addons} lto=${lto_mode:-FULL} tick=${tick_rate:-500}"
+
           gh workflow run build.yml \
             --repo "${{ github.repository }}" \
-            -f build_system="Make - Neutron" \
+            -f build_system="${build_system:-Make - Greenforce}" \
             -f kernel_version="${KERNEL_VERSION}" \
-            -f kernel_source="live" \
+            -f kernel_source="${kernel_source:-live}" \
             -f ksunext=true \
             -f resukisu=true \
             -f sukisu=true \
             -f vanilla=false \
             -f susfs="enable" \
-            -f addon_profile="Default_Addons" \
+            -f addon_profile="${addon_profile:-Malachite_Addons}" \
+            -f lto_mode="${lto_mode:-FULL}" \
+            -f tick_rate="${tick_rate:-500}" \
             -f run_mode="Warm Run" \
             -f test_candidates=true \
             -f update_arsenal="no"

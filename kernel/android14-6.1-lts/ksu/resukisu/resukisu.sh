@@ -8,6 +8,9 @@
 KSU_DIR="${KERNEL_SRC}/KernelSU"
 PATCHER_DIR="${SAGA_PATCH_DIR}/kernel/android14-6.1-lts/ksu/resukisu"
 
+# shellcheck source=/dev/null
+source "${SAGA_PATCH_DIR}/kernel/checkpoint/ksu_fetch.sh"
+
 # ======================================================
 # 1. ReSukiSU
 # ======================================================
@@ -20,8 +23,12 @@ RESUKISU_SETUP=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout
 [ -n "$RESUKISU_SETUP" ] || error "ReSukiSU: setup.sh is empty!"
 echo "$RESUKISU_SETUP" | grep -q "^#!" || error "ReSukiSU: setup.sh looks invalid (no shebang)!"
 if [ -n "${RESUKISU_REF:-}" ]; then
+    # Checkout exato + conferência do SHA: o setup.sh engole falha de checkout
+    # e seguiria na branch padrão sem avisar (ver kernel/checkpoint/ksu_fetch.sh).
     log "Pinning ReSukiSU to ${RESUKISU_REF}"
+    ksu_fetch_exact "ReSukiSU" "https://github.com/ReSukiSU/ReSukiSU.git" "$KSU_DIR" "$RESUKISU_REF"
     echo "$RESUKISU_SETUP" | bash -s -- "$RESUKISU_REF" || error "ReSukiSU: setup.sh failed!"
+    ksu_verify_head "ReSukiSU" "$KSU_DIR" "$RESUKISU_REF"
 else
     echo "$RESUKISU_SETUP" | bash || error "ReSukiSU: setup.sh failed!"
 fi

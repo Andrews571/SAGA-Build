@@ -12,6 +12,9 @@
 KSU_DIR="${KERNEL_SRC}/KernelSU-Next"
 PATCHER_DIR="${SAGA_PATCH_DIR}/kernel/android14-6.1-lts/ksu/ksunext"
 
+# shellcheck source=/dev/null
+source "${SAGA_PATCH_DIR}/kernel/checkpoint/ksu_fetch.sh"
+
 # ======================================================
 # 1. KernelSU-Next
 # ======================================================
@@ -32,9 +35,11 @@ if [ "${SUSFS_ENABLED:-false}" = "true" ]; then
     log "SUSFS enabled — using pershoot/KernelSU-Next's dev-susfs fork"
     KSUNEXT_SETUP_URL="https://raw.githubusercontent.com/pershoot/KernelSU-Next/dev-susfs/kernel/setup.sh"
     KSUNEXT_SETUP_REF="${KSUNEXT_SUSFS_FORK_REF:-dev-susfs}"
+    KSUNEXT_REPO_URL="https://github.com/pershoot/KernelSU-Next.git"
 else
     KSUNEXT_SETUP_URL="https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh"
     KSUNEXT_SETUP_REF="${KSUNEXT_REF:-}"
+    KSUNEXT_REPO_URL="https://github.com/KernelSU-Next/KernelSU-Next.git"
 fi
 KSUNEXT_SETUP=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
     "$KSUNEXT_SETUP_URL") \
@@ -42,8 +47,12 @@ KSUNEXT_SETUP=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 
 [ -n "$KSUNEXT_SETUP" ] || error "KernelSU-Next: setup.sh is empty!"
 echo "$KSUNEXT_SETUP" | grep -q "^#!" || error "KernelSU-Next: setup.sh looks invalid (no shebang)!"
 if [ -n "$KSUNEXT_SETUP_REF" ]; then
+    # Checkout exato + conferência do SHA: o setup.sh engole falha de checkout
+    # e seguiria na branch padrão sem avisar (ver kernel/checkpoint/ksu_fetch.sh).
     log "Pinning KernelSU-Next to ${KSUNEXT_SETUP_REF}"
+    ksu_fetch_exact "KernelSU-Next" "$KSUNEXT_REPO_URL" "$KSU_DIR" "$KSUNEXT_SETUP_REF"
     echo "$KSUNEXT_SETUP" | bash -s -- "$KSUNEXT_SETUP_REF" || error "KernelSU-Next: setup.sh failed!"
+    ksu_verify_head "KernelSU-Next" "$KSU_DIR" "$KSUNEXT_SETUP_REF"
 else
     echo "$KSUNEXT_SETUP" | bash || error "KernelSU-Next: setup.sh failed!"
 fi

@@ -132,6 +132,13 @@ on:
         description: "⚠️ Test unverified upstream candidates (automation only — leave OFF; Pin Scout sets this)"
         type: boolean
         default: false
+      pin_source:
+        description: "Versão dos gerenciadores root/SuSFS: stable = último promovido (padrão) | candidate = candidato que compilou; um build completo com sucesso promove o candidato a estável automaticamente"
+        type: choice
+        default: "stable"
+        options:
+          - "stable"
+          - "candidate"
       changelog:
         description: "Changelog on Post"
         type: string
@@ -173,7 +180,13 @@ jobs:
   # ======================================================
   prepare-matrix:
     name: "Prepare Arsenal"
-    runs-on: ubuntu-latest
+    # ubuntu-24.04 on purpose (D11): cache keys embed $ImageOS, and the
+    # Start-Build jobs below run on ubuntu-24.04. With ubuntu-latest
+    # (now 26.04) prepare-matrix saved clang-*-ubuntu26 caches that no
+    # build job ever hit — every job re-downloaded the toolchain over
+    # the network (and got exposed to API 403s). Same image as the
+    # readers, or the cache never matches.
+    runs-on: ubuntu-24.04
     # Scoped ONLY to this job, not the workflow (see the no-workflow-lock
     # comment above) — Start-Build still runs fully parallel always.
     # update_arsenal="yes" deletes+rebuilds a *shared* cache key
@@ -207,6 +220,11 @@ jobs:
 
     env:
       PERSONAL_TOKEN:   ${{ secrets.PERSONAL_TOKEN }}
+      # Reserve-path API auth for clang downloads (C2: 403 on unauthenticated
+      # api.github.com with parallel matrix jobs). SAGA_API_TOKEN on purpose,
+      # not GH_TOKEN — several scripts enable extra behavior when GH_TOKEN
+      # exists, a generic GH_TOKEN here would have side effects there.
+      SAGA_API_TOKEN:   ${{ secrets.PERSONAL_TOKEN }}
       USE_KERNEL_CACHE: ${{ inputs.update_arsenal != 'yes' }}
       USE_AK3_CACHE:    ${{ inputs.update_arsenal != 'yes' }}
       USE_CLANG_CACHE:  ${{ inputs.update_arsenal != 'yes' }}
@@ -345,6 +363,8 @@ jobs:
 
     env:
       PERSONAL_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
+      # Reserve-path API auth for clang downloads (C2 — see prepare-matrix)
+      SAGA_API_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID:            ${{ vars.TELEGRAM_CHAT_ID }}
       TELEGRAM_THREAD_ID_TEST:     ${{ vars.TELEGRAM_THREAD_ID_TEST }}
@@ -363,6 +383,7 @@ jobs:
       LTO_MODE:                  ${{ inputs.lto_mode }}
       RUN_MODE:                    ${{ inputs.run_mode }}
       TEST_CANDIDATES:             ${{ inputs.test_candidates }}
+      PIN_SOURCE:                  ${{ inputs.pin_source }}
       DRY_RUN:                     ${{ inputs.run_mode == 'Dry Run' }}
       PUBLISH_POSTS:               ${{ inputs.publish_posts }}
       BUILD_SYSTEM:                ${{ inputs.build_system }}
@@ -426,7 +447,11 @@ jobs:
 
       - name: "Cooking (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
         id: build
-        run: bash build.sh
+        # shell: bash = `bash -eo pipefail`: o exit code do build.sh sobrevive ao
+        # tee. O log vira a evidência que o checkpoint usa pra dizer se a falha
+        # é do gerenciador, do kernel/addons ou de infra (engine.sh).
+        shell: bash
+        run: bash build.sh 2>&1 | tee "$RUNNER_TEMP/cooking.log"
 
       - name: "Upload Kernel Build Artifact"
         # ZIP_PATH is only exported (via anykernel.sh → $GITHUB_ENV) once
@@ -457,11 +482,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
           ST_BUILD_OUTCOME: ${{ steps.build.outcome }}
+          COOKING_LOG: ${{ runner.temp }}/cooking.log
           MX_KERNEL_VARIANT: ${{ matrix.kernel_variant }}
           MX_SUSFS: ${{ matrix.susfs }}
         run: |
+          # cancelled = run cancelado à mão: o engine não dá veredito nenhum
+          # (antes contava como falha e podia blacklistar o candidato).
           OUTCOME="${ST_BUILD_OUTCOME}"
-          [ "$OUTCOME" = "success" ] && OUTCOME="success" || OUTCOME="failure"
+          case "$OUTCOME" in success|cancelled|skipped) ;; *) OUTCOME="failure" ;; esac
           case "${MX_KERNEL_VARIANT}" in
             RESUKISU)
               if [ "${MX_SUSFS}" = "true" ]; then
@@ -533,6 +561,28 @@ jobs:
   # continue-on-error: if it fails, the manual `changelog` input is used as before.
   # Details: docs/CHANGELOG-RELEASE.md
   # ======================================================
+  # Diagnóstico do run: usa a variante VANILLA como controle pra dizer se a falha
+  # é do kernel/addons ou do gerenciador (kernel/checkpoint/run_diagnosis.sh).
+  # Só lê o resultado dos jobs da própria run; nunca falha o workflow.
+  diagnose:
+    name: "Diagnóstico (controle VANILLA)"
+    needs: [prepare-matrix, Start-Build]
+    if: always() && inputs.run_mode != 'Dry Run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read     # lista os jobs desta run
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: "Diagnosticar"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/kernel/checkpoint/run_diagnosis.sh"
+
   changelog:
     name: "Build Changelog"
     needs: [prepare-matrix, Start-Build]

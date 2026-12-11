@@ -8,6 +8,9 @@
 KSU_DIR="${KERNEL_SRC}/KernelSU"
 PATCHER_DIR="${SAGA_PATCH_DIR}/kernel/android14-6.1-lts/ksu/sukisu"
 
+# shellcheck source=/dev/null
+source "${SAGA_PATCH_DIR}/kernel/checkpoint/ksu_fetch.sh"
+
 # ======================================================
 # 1. SukiSU-Ultra
 # ======================================================
@@ -26,8 +29,13 @@ if [ "${SUSFS_ENABLED:-false}" = "true" ]; then
     SUKISU_REF="${SUKISU_BUILTIN_REF:-builtin}"
 fi
 if [ -n "${SUKISU_REF:-}" ]; then
+    # O setup.sh do SukiSU clona de um espelho de terceiros e engole a falha
+    # do checkout (ver kernel/checkpoint/ksu_fetch.sh). Clonamos do GitHub e
+    # conferimos o SHA antes e depois do setup.sh.
     log "Pinning SukiSU-Ultra to ${SUKISU_REF}"
+    ksu_fetch_exact "SukiSU-Ultra" "https://github.com/SukiSU-Ultra/SukiSU-Ultra.git" "$KSU_DIR" "$SUKISU_REF"
     echo "$SUKISU_SETUP" | bash -s -- "$SUKISU_REF" || error "SukiSU-Ultra: setup.sh failed!"
+    ksu_verify_head "SukiSU-Ultra" "$KSU_DIR" "$SUKISU_REF"
 else
     echo "$SUKISU_SETUP" | bash || error "SukiSU-Ultra: setup.sh failed!"
 fi
