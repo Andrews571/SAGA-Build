@@ -77,7 +77,7 @@ zip -r9 "$ZIP_PATH" . -x "*.git*" -x "*.github*" -x "*.md" -x "LICENSE" \
 
 # T16: refuse to ship a broken zip. Runs BEFORE ZIP_PATH reaches $GITHUB_ENV, so a bad
 # zip is never uploaded as an artifact, posted to Telegram or published.
-bash "${SAGA_PATCH_DIR}/release/zip_check.sh" "$ZIP_PATH" "${KERNEL_VERSION}.${SUBLEVEL}" \
+bash "${SAGA_MOTOR_DIR:?SAGA_MOTOR_DIR must be set}/release/zip_check.sh" "$ZIP_PATH" "${KERNEL_VERSION}.${SUBLEVEL}" \
     || error "ZIP sanity check failed — not publishing ${ZIP_NAME}"
 cd "$ROOT_DIR"
 

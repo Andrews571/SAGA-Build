@@ -7,18 +7,18 @@
 # (Download + About Kernel link) → discussion group.
 # Called from the notify-channel job after all builds have finished.
 
-BANNER_DIR="${SAGA_PATCH_DIR}/release/telegram"
+BANNER_DIR="${GITHUB_WORKSPACE:-.}/release/telegram"
 
 # Run standalone (bash release/telegram/channel_post.sh) from notify-channel,
 # unlike telegram.sh which is sourced from build.sh's run_release() — so
 # log/warn/error/retry() aren't in scope until sourced explicitly here.
 # shellcheck source=functions.sh
-source "${SAGA_PATCH_DIR}/functions.sh"
+source "${GITHUB_WORKSPACE:-.}/functions.sh"
 # Source non-sensitive Telegram config
 # shellcheck source=release/telegram/config.sh
-source "${SAGA_PATCH_DIR}/release/telegram/config.sh"
+source "${GITHUB_WORKSPACE:-.}/release/telegram/config.sh"
 # shellcheck source=release/telegram/common.sh
-source "${SAGA_PATCH_DIR}/release/telegram/common.sh"
+source "${GITHUB_WORKSPACE:-.}/release/telegram/common.sh"
 
 TELEGRAM_API_TIMEOUT="${TELEGRAM_API_TIMEOUT:-60}"
 TELEGRAM_MAX_RETRIES="${TELEGRAM_MAX_RETRIES:-3}"
@@ -30,11 +30,24 @@ if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
     warn "Skipping channel post: TELEGRAM_BOT_TOKEN not set"
     exit 0
 fi
-if [ -z "${TELEGRAM_CHANNEL_ID:-}" ]; then
+
+# ------------------------------------------------------
+# Rehearsal mode (briefing D7): when the repository variable
+# TELEGRAM_CHAT_ID_TEST is set, posts go to the private test group
+# instead of the public channel + discussion group. Nothing lands in the
+# public channel unless the variable is unset. Same env also guards the
+# guard clauses below — the private group is a plain chat, not a channel,
+# so TELEGRAM_CHANNEL_ID/TELEGRAM_DISCUSSION_ID are irrelevant in rehearsal.
+# ------------------------------------------------------
+if [ -n "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
+    log "🧪 Rehearsal mode: TELEGRAM_CHAT_ID_TEST is set — posting to the private test group only"
+fi
+
+if [ -z "${TELEGRAM_CHANNEL_ID:-}" ] && [ -z "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
     warn "Skipping channel post: TELEGRAM_CHANNEL_ID not set in config.sh"
     exit 0
 fi
-if [ -z "${TELEGRAM_DISCUSSION_ID:-}" ]; then
+if [ -z "${TELEGRAM_DISCUSSION_ID:-}" ] && [ -z "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
     warn "Skipping channel post: TELEGRAM_DISCUSSION_ID not set in config.sh"
     exit 0
 fi
@@ -200,7 +213,7 @@ VARIANT_LINKS_JSON="$VARIANT_LINKS_JSON" \
 VARIANT_REPORTS_JSON="$VARIANT_REPORTS_JSON" \
 GITHUB_RUN_NUMBER="${GITHUB_RUN_NUMBER:-}" \
 SAGA_ADDONS_DIR="${SAGA_PATCH_DIR}/kernel/addons" \
-python3 "${SAGA_PATCH_DIR}/release/telegram/unified_caption.py" "$UNIFIED_FULL_FILE" "$UNIFIED_SHORT_FILE" \
+python3 "${GITHUB_WORKSPACE:-.}/release/telegram/unified_caption.py" "$UNIFIED_FULL_FILE" "$UNIFIED_SHORT_FILE" \
     || error "Unified post builder failed"
 
 # The banner is shown as a large link preview ABOVE the text (needs a public URL).
@@ -232,8 +245,15 @@ send_unified_post() {
 }
 
 POST_FAILED=""
-send_unified_post "${TELEGRAM_CHANNEL_ID}"    "channel" || POST_FAILED="${POST_FAILED} channel"
-send_unified_post "${TELEGRAM_DISCUSSION_ID}" "chat"    || POST_FAILED="${POST_FAILED} chat"
+if [ -n "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
+    # Rehearsal: one post to the private test group, nothing public.
+    # Photos work in groups just like in channels, so the same
+    # send_unified_post flow is reused verbatim.
+    send_unified_post "${TELEGRAM_CHAT_ID_TEST}" "test group" || POST_FAILED="${POST_FAILED} test-group"
+else
+    send_unified_post "${TELEGRAM_CHANNEL_ID}"    "channel" || POST_FAILED="${POST_FAILED} channel"
+    send_unified_post "${TELEGRAM_DISCUSSION_ID}" "chat"    || POST_FAILED="${POST_FAILED} chat"
+fi
 
 rm -f "$UNIFIED_FULL_FILE" "$UNIFIED_SHORT_FILE" /tmp/tg_unified_channel.json /tmp/tg_unified_chat.json
 [ -z "$POST_FAILED" ] || error "Unified post failed for:${POST_FAILED}"

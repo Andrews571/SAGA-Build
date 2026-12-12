@@ -2,6 +2,9 @@
 workspace/
 out/
 
+# EcoSystem clone (private repo, fetched per-job by the actions)
+/ecosystem/
+
 # Toolchain & compilers
 /clang/
 ccache-bin/

@@ -28,6 +28,9 @@ import subprocess
 import sys
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sanitize import sanitize_commit_text  # briefing 5.2: saída pública sem hash/link/trailer
+
 PIN_NAMES = {
     "resukisu": "ReSukiSU",
     "susfs_resukisu": "SuSFS (ReSukiSU)",
@@ -87,17 +90,30 @@ def trailer_entries(prev_commit, prev_built_at, cwd=None):
         log = None
     entries = []
     for body in (log or "").split("\x00"):
-        entries += TRAILER.findall(body)
-    return list(reversed(entries))  # oldest first
+        entries += [sanitize_commit_text(e) for e in TRAILER.findall(body)]
+    return [e for e in reversed(entries) if e]  # oldest first, sem vazios
 
 
-def pin_entries(prev_commit, manifest_rel, cwd=None):
-    if not prev_commit or not manifest_rel:
+def pin_entries(prev_built_at, manifest_rel, cwd=None, eco_dir=None):
+    """Diff de pins (kernel/*/manifest.json) contra a última release.
+
+    Desde a divisão EcoSystem o manifest mora no repo PRIVADO SAGA-EcoSystem
+    (ECOSYSTEM_DIR), então o diff é feito lá: pega o manifest do commit do
+    EcoSystem imediatamente anterior a `prev_built_at` (data da última
+    release) e compara os `good` com o manifest atual do clone.
+    """
+    if not prev_built_at or not manifest_rel:
         return []
-    old_txt = git("show", f"{prev_commit}:{manifest_rel}", cwd=cwd)
+    eco = eco_dir or os.environ.get("ECOSYSTEM_DIR", "")
+    if not eco or not os.path.isdir(eco):
+        return []
     try:
+        old_sha = git("rev-list", "-1", f"--before={prev_built_at}", "main", cwd=eco)
+        if not old_sha:
+            return []
+        old_txt = git("show", f"{old_sha}:{manifest_rel}", cwd=eco)
         old = json.loads(old_txt) if old_txt else {}
-        new = json.load(open(os.path.join(cwd or ".", manifest_rel)))
+        new = json.load(open(os.path.join(eco, manifest_rel)))
     except Exception:
         return []
     out = []
@@ -147,9 +163,11 @@ def main():
         entries += trailer_entries(pc, pb, cwd)
         if cur_linux and k.get("version") and cur_linux != k["version"]:
             entries.append(f"Updated Linux {k['version']} → {cur_linux}")
-        manifests = glob.glob(os.path.join(cwd or ".", "kernel", f"android*-{kv}-lts", "manifest.json"))
+        # Manifest de pins: no EcoSystem (ECOSYSTEM_DIR), não no motor.
+        eco = env.get("ECOSYSTEM_DIR", "")
+        manifests = glob.glob(os.path.join(eco, "kernel", f"android*-{kv}-lts", "manifest.json")) if eco else []
         if manifests:
-            entries += pin_entries(pc, os.path.relpath(manifests[0], cwd or "."), cwd)
+            entries += pin_entries(pb, os.path.relpath(manifests[0], eco), cwd, eco)
         entries += addon_entries(prev.get("addons", []), cur_addons)
         old_cc = (prev.get("toolchain") or {}).get("compiler", "")
         if old_cc and cur_compiler and old_cc != cur_compiler:

@@ -1,0 +1,43 @@
+name: "Fetch EcoSystem"
+description: "Clone the private SAGA-EcoSystem repo (patches, addons, pins manifest) without persisting credentials"
+
+inputs:
+  gh-token:
+    description: "PAT with read access to the private EcoSystem repo"
+    required: true
+  ref:
+    description: "Branch/tag of the EcoSystem to clone (default: main)"
+    required: false
+    default: "main"
+
+outputs:
+  ecosystem-dir:
+    description: "Absolute path of the clone (github.workspace/ecosystem)"
+    value: ${{ steps.clone.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: "Clone SAGA-EcoSystem"
+      id: clone
+      shell: bash
+      env:
+        ECOSYSTEM_TOKEN: ${{ inputs.gh-token }}
+        ECOSYSTEM_REF: ${{ inputs.ref }}
+      # Token goes in a one-shot HTTP header via -c http.<url>.extraheader
+      # — never in the URL and never persisted to .git/config (no
+      # credential.helper, --no-local not needed since remote URL stays
+      # clean). The extraheader only lives for this single git invocation.
+      run: |
+        set -euo pipefail
+        ECOSYSTEM_DIR="${{ github.workspace }}/ecosystem"
+        rm -rf "$ECOSYSTEM_DIR"
+        git -c http.https://github.com/.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$ECOSYSTEM_TOKEN" | base64)" \
+          clone --depth=1 --single-branch --branch "$ECOSYSTEM_REF" \
+          https://github.com/Andrews571/SAGA-EcoSystem.git "$ECOSYSTEM_DIR"
+        # Strip any config the clone might have written (belt and suspenders:
+        # the extraheader was per-invocation, but assert the clone is clean).
+        git -C "$ECOSYSTEM_DIR" config --local --unset-all http.https://github.com/.extraheader 2>/dev/null || true
+        rm -rf "$ECOSYSTEM_DIR/.git/objects/info" 2>/dev/null || true
+        echo "dir=$ECOSYSTEM_DIR" >> "$GITHUB_OUTPUT"
+        echo "✅ SAGA-EcoSystem cloned (ref: $ECOSYSTEM_REF)"

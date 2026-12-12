@@ -30,8 +30,14 @@ ANDROID_VERSION="$(resolve_android_version)"
 resolve_kernel_source  # sets KERNEL_REPO_URL + KERNEL_BRANCH — see functions.sh
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# Bootstrap path — needed before run_setup() sources 00_paths.sh
-SAGA_PATCH_DIR="${ROOT_DIR}"
+# Two roots since the EcoSystem split (SAGA-ECOSYSTEM-BRIEFING):
+#   SAGA_MOTOR_DIR  — this repo (SAGA-Build): functions, checkpoint, release
+#   SAGA_PATCH_DIR  — the EcoSystem clone: addons, core, config, branding,
+#                     ksu version dirs, the pins manifest. Falls back to the
+#                     motor root when ECOSYSTEM_DIR is unset (local runs
+#                     against a full checkout keep working).
+SAGA_MOTOR_DIR="${ROOT_DIR}"
+SAGA_PATCH_DIR="${ECOSYSTEM_DIR:-${ROOT_DIR}}"
 
 # ======================================================
 # 🚀 MAIN
@@ -104,7 +110,7 @@ main() {
 
 restore_kernel_source() {
     echo "::group::📥 Kernel Source"
-    source "${SAGA_PATCH_DIR}/download/make.sh"
+    source "${SAGA_MOTOR_DIR}/download/make.sh"
     log "Kernel source ready ✅"
     echo "::endgroup::"
 }
@@ -257,7 +263,7 @@ run_addons() {
 
 run_build() {
     echo "::group::🏗️ Build Kernel (${BUILD_SYSTEM})"
-    source "${SAGA_PATCH_DIR}/build/make.sh"
+    source "${SAGA_MOTOR_DIR}/build/make.sh"
     echo "::endgroup::"
 }
 
@@ -305,8 +311,8 @@ run_postbuild() {
 
 run_release() {
     echo "::group::🚀 Release"
-    source "${SAGA_PATCH_DIR}/release/anykernel.sh" || error "Release failed: anykernel.sh"
-    source "${SAGA_PATCH_DIR}/release/telegram/telegram.sh"  || error "Release failed: telegram.sh"
+    source "${SAGA_MOTOR_DIR}/release/anykernel.sh" || error "Release failed: anykernel.sh"
+    source "${SAGA_MOTOR_DIR}/release/telegram/telegram.sh"  || error "Release failed: telegram.sh"
     echo "::endgroup::"
 }
 

@@ -38,10 +38,14 @@
 
 set -eo pipefail
 
+# Desde a divisão EcoSystem: manifest = clone do EcoSystem (SAGA_PATCH_DIR);
+# functions.sh e components.sh moram no motor (SAGA_MOTOR_DIR).
+SAGA_MOTOR_DIR="${SAGA_MOTOR_DIR:-$(cd "$(dirname "$0")/../../" && pwd)}"
+SAGA_PATCH_DIR="${SAGA_PATCH_DIR:-$ECOSYSTEM_DIR}"
 SAGA_PATCH_DIR="${SAGA_PATCH_DIR:-$GITHUB_WORKSPACE}"
-source "${SAGA_PATCH_DIR}/functions.sh"
+source "${SAGA_MOTOR_DIR}/functions.sh"
 # shellcheck source=/dev/null
-source "${SAGA_PATCH_DIR}/kernel/checkpoint/components.sh"
+source "${SAGA_MOTOR_DIR}/kernel/checkpoint/components.sh"
 
 [ -n "${KERNEL_VERSION:-}" ] || error "scout: KERNEL_VERSION not set"
 MANIFEST="${SAGA_PATCH_DIR}/kernel/$(resolve_android_version)-${KERNEL_VERSION}-lts/manifest.json"

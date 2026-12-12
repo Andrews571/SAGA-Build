@@ -192,17 +192,6 @@ def build_blocks(env):
         status = "Enable" if token in addon_tokens else "Disable"
         addon_status_lines.append(f"{name.ljust(16)} : {mdv2_code_escape(status)}")
 
-    commit_short    = env.get("GITHUB_SHA", "")[:7]
-    commit_url      = "{}/{}/commit/{}".format(
-                        env.get("GITHUB_SERVER_URL", ""),
-                        env.get("GITHUB_REPOSITORY", ""),
-                        env.get("GITHUB_SHA", ""))
-    run_url         = "{}/{}/actions/runs/{}".format(
-                        env.get("GITHUB_SERVER_URL", ""),
-                        env.get("GITHUB_REPOSITORY", ""),
-                        env.get("GITHUB_RUN_ID", ""))
-    run_id          = env.get("GITHUB_RUN_ID", "")
-
     profile = env.get("ADDON_PROFILE", "").strip()
     kernel_name = "Malachite-Kernel" if profile == "Malachite_Addons" else ("SAGA_CC" if profile == "CC_Addons" else "SAGA")
     block_saga = (
@@ -233,12 +222,8 @@ def build_blocks(env):
     feature_lines = build_feature_lines(env)
     block_features = ("```Features\n" + "\n".join(feature_lines) + "```") if feature_lines else ""
 
-    footer = "[{}]({}) \\| [Run \\#{}]({})".format(
-        mdv2_escape(commit_short),
-        mdv2_escape_url(commit_url),
-        mdv2_escape(run_id),
-        mdv2_escape_url(run_url),
-    )
+    # Briefing 5.2/D7: sem hash/link de commit ou run em saída pública.
+    footer = ""
 
     return block_saga, block_root, block_addons, block_features, footer
 
@@ -319,23 +304,6 @@ def build_channel_caption(env, variant_links, variant_versions=None):
         changelog_block = "```Changelog\n" + changelog_body + "```"
         changelog_block = truncate(changelog_block, CHANGELOG_MAX_LEN)
         sections.append(changelog_block)
-
-    # Traceability — commit + workflow run that produced this post
-    commit_short = env.get("GITHUB_SHA", "")[:7]
-    commit_url = "{}/{}/commit/{}".format(
-        env.get("GITHUB_SERVER_URL", ""),
-        env.get("GITHUB_REPOSITORY", ""),
-        env.get("GITHUB_SHA", ""))
-    commits_url = "{}/{}/commits/main/".format(
-        env.get("GITHUB_SERVER_URL", ""),
-        env.get("GITHUB_REPOSITORY", ""))
-    run_url = "{}/{}/actions/runs/{}".format(
-        env.get("GITHUB_SERVER_URL", ""),
-        env.get("GITHUB_REPOSITORY", ""),
-        env.get("GITHUB_RUN_ID", ""))
-    trace_line = "[Commits]({}) \\| [Workflows]({})".format(
-        mdv2_escape_url(commits_url), mdv2_escape_url(run_url))
-    sections.append(trace_line)
 
     # Bug reports point to the community discussion group, not the CI group
     group_url = mdv2_escape_url("https://t.me/sagakernel".format(env.get("TELEGRAM_GROUP", "")))

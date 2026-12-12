@@ -25,7 +25,9 @@ ANDROID_VERSION="$(resolve_android_version)"
 resolve_kernel_source  # sets KERNEL_REPO_URL + KERNEL_BRANCH — see functions.sh
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SAGA_PATCH_DIR="${ROOT_DIR}"
+# Two roots since the EcoSystem split — see build.sh's comment block.
+SAGA_MOTOR_DIR="${ROOT_DIR}"
+SAGA_PATCH_DIR="${ECOSYSTEM_DIR:-${ROOT_DIR}}"
 
 # ======================================================
 # 🚀 MAIN
@@ -68,7 +70,7 @@ main() {
 
 run_download() {
     echo "::group::📥 Arsenal Download"
-    source "${SAGA_PATCH_DIR}/download/make.sh"
+    source "${SAGA_MOTOR_DIR}/download/make.sh"
     log "Arsenal downloaded ✅"
     echo "::endgroup::"
 }

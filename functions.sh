@@ -89,7 +89,7 @@ resolve_android_version() {
     esac
 }
 
-# Maps KERNEL_SOURCE ("live" | "live-staging" | "mirror", see build.yml's
+# Maps KERNEL_SOURCE ("live" | "live-staging", see build.yml's
 # kernel_source input) to the actual repo + branch to clone from. Single
 # source of truth — shared by build.sh, arsenal.sh, and download/make.sh —
 # so the three can never drift out of sync again. (Fixed 2026-08-12:
@@ -111,15 +111,6 @@ resolve_android_version() {
 #                enough to promote.
 #                Repo: SAGA-Kernel-<ver>        Branch: <android>-<ver>-live-staging
 #
-#   mirror       Pure Google GKI, no catch-up ever applied — a clean,
-#                untouched baseline kept for comparison/bisection against
-#                "live" (e.g. "is this regression from our catch-up, or
-#                already present upstream?"). Its own separate repo with
-#                its own git history — never share a kernel-cache between
-#                this and "live" (see the cache key comment in
-#                setup-arsenal/action.yml).
-#                Repo: SAGA-Kernel-<ver>-mirror Branch: <android>-<ver>-live
-#
 #   upgrade-193  Branch "upgrade-193" of SAGA-Kernel-<ver>: the 6.1.193 upgrade
 #                (stable 6.1.191-193 + SAGA compat fixups). Same repo as "live",
 #                its own branch, so "live" stays on the verified 6.1.190 until
@@ -135,24 +126,22 @@ resolve_kernel_source() {
             KERNEL_REPO_URL="https://github.com/Andrews571/SAGA-Kernel-${KERNEL_VERSION}"
             KERNEL_BRANCH="${ANDROID_VERSION}-${KERNEL_VERSION}-live-staging"
             ;;
-        mirror)
-            KERNEL_REPO_URL="https://github.com/Andrews571/SAGA-Kernel-${KERNEL_VERSION}-mirror"
-            KERNEL_BRANCH="${ANDROID_VERSION}-${KERNEL_VERSION}-live"
-            ;;
         upgrade-193)
             KERNEL_REPO_URL="https://github.com/Andrews571/SAGA-Kernel-${KERNEL_VERSION}"
             KERNEL_BRANCH="upgrade-193"
             ;;
         *)
-            error "Unknown KERNEL_SOURCE: '${KERNEL_SOURCE}' — expected 'live', 'live-staging', 'mirror', or 'upgrade-193'. Refusing to silently fall back (this is exactly how the mirror bug happened)."
+            error "Unknown KERNEL_SOURCE: '${KERNEL_SOURCE}' — expected 'live', 'live-staging', or 'upgrade-193'. Refusing to silently fall back (this is exactly how the mirror bug happened)."
             ;;
     esac
 }
 
 # Sources every *.sh in setup/, in order. Shared by build.sh and arsenal.sh.
+# setup/ belongs to the MOTOR (SAGA-Build), not the EcoSystem — hence
+# SAGA_MOTOR_DIR here (SAGA_PATCH_DIR points at the EcoSystem clone).
 run_setup() {
     echo "::group::📦 Setup"
-    for script in "${SAGA_PATCH_DIR}/setup/"*.sh; do
+    for script in "${SAGA_MOTOR_DIR}/setup/"*.sh; do
         source "$script" || error "Setup failed: $(basename "$script")"
     done
     echo "::endgroup::"

@@ -2,6 +2,9 @@
 
 Este repo **não tem código-fonte do kernel**: só os scripts e workflows que baixam o fonte, aplicam patches/addons, compilam e publicam.
 
+## Divisão motor × EcoSystem
+O conteúdo de patches/addons/pins mora no repo **privado `Andrews571/SAGA-EcoSystem`** — o motor (este repo, público) clona-o a cada job (`ecosystem/`, via `.github/actions/fetch-ecosystem`, autenticação por header HTTP de uma única invocation do git, sem token na URL). `build.sh` separa `SAGA_MOTOR_DIR` (este repo: functions, checkpoint, release, setup) de `SAGA_PATCH_DIR` (o clone do EcoSystem: addons, core, config, branding, ksu, manifest de pins).
+
 ## Fluxo de uma build (`build.yml`)
 1. **prepare-matrix**: monta a matriz de variantes (VANILLA, RESUKISU, SUKISU, KSUNEXT), a lista de addons e valida a versão do kernel e os addons.
 2. **Start-Build** (uma por variante): prepara o runner (`setup/runner_prep.sh`), restaura caches (clang, arsenal, ccache, LTO), roda `kernel/checkpoint/scout.sh` e então `build.sh`.
@@ -21,14 +24,13 @@ Este repo **não tem código-fonte do kernel**: só os scripts e workflows que b
 ## Pastas
 | Pasta | Conteúdo |
 |---|---|
-| `.github/workflows/` | `build`, `pin-scout`, `notify`, `lint`, `keep-alive`, `kernel-source`, `mirror-reference` |
-| `.github/actions/` | ações compostas (restore/save de caches, setup-arsenal, setup-build-env) |
+| `.github/workflows/` | `build`, `pin-scout`, `notify`, `lint`, `keep-alive` (kernel-source e mirror-reference moram no SAGA-EcoSystem) |
+| `.github/actions/` | ações compostas (restore/save de caches, setup-arsenal, setup-build-env, fetch-ecosystem) |
 | `.github/dependabot.yml` | atualização semanal das actions (PR agrupado) |
 | `setup/` | caminhos, dependências, ccache, clang, `runner_prep.sh` |
 | `build/` | `make.sh` (compilação), `ccache_report.sh` (relatório do ccache) |
-| `kernel/addons/<nome>/` | addons (ver `ADDONS.md`) |
 | `kernel/checkpoint/` | pin-scout: `scout_precheck.sh`, `scout.sh`, `engine.sh` (ver `PIN-SCOUT.md`) |
-| `kernel/android14-6.1-lts/` | patches e `manifest.json` (pins) da versão 6.1 |
+| `kernel/addons/`, `kernel/core/`, `kernel/config/`, `kernel/android14-6.1-lts/`, `kernel/branding.sh` | ⚠️ **espelho velho** — conteúdo real mora no repo privado **SAGA-EcoSystem** (ver `ECOSYSTEM.md` lá), clonado por job via `.github/actions/fetch-ecosystem` para `ecosystem/` (o build lê de lá via `SAGA_PATCH_DIR`); a cópia aqui só existe até a Fase de corte |
 | `release/telegram/` | posts do Telegram |
 
 ## Segurança dos workflows

@@ -7,6 +7,12 @@ Mantém ReSukiSU, SukiSU, KernelSU-Next e SuSFS atualizados **sem que uma versã
 > (abaixo). Se o boot falhar no aparelho, o rollback é editar o `good` do
 > manifest de volta (o `history` guarda os anteriores).
 
+## Onde o manifest mora
+Desde a divisão EcoSystem, o `manifest.json` (e o `PINS.md` gerado dele) vive no
+**repo privado `Andrews571/SAGA-EcoSystem`** — o motor clona-o a cada job e
+toda escrita de pin (scout, engine) faz push lá. O motor só guarda o código
+que lê/escreve (`kernel/checkpoint/`), não os dados.
+
 ## Os 3 estados (`kernel/android14-6.1-lts/manifest.json`)
 Cada componente tem:
 
@@ -72,7 +78,7 @@ Os `setup.sh` do SukiSU, ReSukiSU e KernelSU-Next **engolem** falha de checkout 
 ## Manutenção
 - A tabela de componentes é **uma só**: `kernel/checkpoint/components.sh` (usada por scout, pré-check e `pins_doc.sh`).
 - O estado atual de todos os pins está em [`PINS.md`](PINS.md) (gerado sozinho). `Confirmação = build` quer dizer pin antigo, só verificado por compilação — vale rodar um build de boot e promover.
-- Mexer à mão: edite `good`/`bad`/`candidate` no `manifest.json` e comite.
+- Mexer à mão: edite `good`/`bad`/`candidate` no `manifest.json` **do SAGA-EcoSystem** e comite lá.
 
 ## Vigilância dos addons
 No mesmo workflow, o job **Watch addon upstreams** compara o upstream de cada addon (`addon.meta`) com o último estado revisado e mantém uma issue `📦 Addon upstream updates`. É só informativo (não dispara build nem altera pins). Veja [`ADDONS.md`](ADDONS.md).

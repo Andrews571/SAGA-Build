@@ -18,9 +18,10 @@ on:
         description: "Kernel Version"
         type: choice
         default: "6.1"
-        # Only versions that have a kernel/android*-<version>-lts folder in this
-        # repo belong here. Adding a new kernel = add the folder AND the option
-        # (the "Validate Kernel Version" step below fails fast if they drift).
+        # Only versions that have a kernel/android*-<version>-lts folder in the
+        # EcoSystem repo belong here. Adding a new kernel = add the folder there
+        # AND the option here (the "Validate Kernel Version" step below fails
+        # fast if they drift).
         options:
           - "6.1"
       kernel_source:
@@ -30,7 +31,9 @@ on:
         options:
           - "live"
           - "live-staging"
-          - "mirror"
+          # "mirror" removed (briefing F3): the mirror repo is being
+          # retired — use kernel-source.yml in SAGA-EcoSystem for baseline
+          # comparisons instead.
           - "upgrade-193"
       ksunext:
         description: "KernelSU-Next"
@@ -111,6 +114,10 @@ on:
           - "Release"
       publish_posts:
         description: "Publicar posts (Telegram em qualquer canal/tópico + SAGA-Releases). DESMARCADO: só builda, o zip fica nos Artifacts do GitHub e nada é postado. MARCADO: publicação normal"
+        type: boolean
+        default: false
+      quiet_mode:
+        description: "Quiet Mode: em caso de falha, NÃO abre issue pública com trecho do log (o log completo vai só para o release build-logs do SAGA-Cache, privado). Use em builds de teste de patch não-publicado."
         type: boolean
         default: false
       test_candidates:
@@ -222,13 +229,24 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # EcoSystem (repo privado) — patches, addons, manifest de pins. O clone
+      # mora em $GITHUB_WORKSPACE/ecosystem (ECOSYSTEM_DIR) e autentica num
+      # header de uma única invocation do git (nada de token na URL ou no
+      # .git/config). build.sh deriva SAGA_PATCH_DIR dele.
+      - name: "Fetch EcoSystem"
+        id: fetch-ecosystem
+        uses: ./.github/actions/fetch-ecosystem
+        with:
+          gh-token: ${{ secrets.PERSONAL_TOKEN }}
+          ref: main
+
       # Fails in seconds (instead of after minutes of setup) when the chosen
       # kernel version has no patch folder — same condition build.sh checks late.
       - name: "Validate Kernel Version"
         run: |
-          supported=$(find kernel -maxdepth 1 -type d -name 'android*-*-lts' \
-            | sed -E 's#^kernel/android[0-9]+-([0-9.]+)-lts$#\1#' | sort -uV | paste -sd' ' -)
-          if ! find kernel -maxdepth 1 -type d -name "android*-${KERNEL_VERSION}-lts" | grep -q .; then
+          supported=$(find ecosystem/kernel -maxdepth 1 -type d -name 'android*-*-lts' \
+            | sed -E 's#^ecosystem/kernel/android[0-9]+-([0-9.]+)-lts$#\1#' | sort -uV | paste -sd' ' -)
+          if ! find ecosystem/kernel -maxdepth 1 -type d -name "android*-${KERNEL_VERSION}-lts" | grep -q .; then
             echo "::error title=Unsupported kernel version::Kernel ${KERNEL_VERSION} has no kernel/android*-${KERNEL_VERSION}-lts folder. Supported: ${supported:-none}"
             exit 1
           fi
@@ -308,11 +326,11 @@ jobs:
           missing=()
           for addon in "${addon_list[@]}"; do
             [ -z "$addon" ] && continue
-            [ -f "kernel/addons/${addon}/${addon}.sh" ] || missing+=("$addon")
+            [ -f "ecosystem/kernel/addons/${addon}/${addon}.sh" ] || missing+=("$addon")
           done
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Addon(s) selected but no matching script found: ${missing[*]}"
-            echo "Expected kernel/addons/<name>/<name>.sh for each. This usually means the folder name and the ADDONS token (build.yml) drifted apart — check kernel/addons/ against the 'Build Variant Matrix' step above."
+            echo "Expected ecosystem/kernel/addons/<name>/<name>.sh for each (private SAGA-EcoSystem repo, main). This usually means the folder name and the ADDONS token (build.yml) drifted apart — check ecosystem/kernel/addons/ against the 'Build Variant Matrix' step above."
             exit 1
           fi
           echo "✅ All addons OK: ${ST_SET_ADDONS}"
@@ -341,10 +359,16 @@ jobs:
 
     env:
       PERSONAL_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
+      # EcoSystem clone path — build.sh/arsenal.sh derive SAGA_PATCH_DIR
+      # (addons, ksu, branding, pins manifest) from this.
+      ECOSYSTEM_DIR:               ${{ github.workspace }}/ecosystem
       # Reserve-path API auth for clang downloads (C2 — see prepare-matrix)
       SAGA_API_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID:            ${{ vars.TELEGRAM_CHAT_ID }}
+      # Rehearsal (briefing D7): while set, per-variant posts go ONLY to the
+      # private test group — public channel/group receive nothing.
+      TELEGRAM_CHAT_ID_TEST:       ${{ vars.TELEGRAM_CHAT_ID_TEST }}
       TELEGRAM_THREAD_ID_TEST:     ${{ vars.TELEGRAM_THREAD_ID_TEST }}
       TELEGRAM_THREAD_ID_RELEASE:  ${{ vars.TELEGRAM_THREAD_ID_RELEASE }}
       USE_KERNEL_CACHE:            "true"
@@ -361,6 +385,7 @@ jobs:
       LTO_MODE:                  ${{ inputs.lto_mode }}
       RUN_MODE:                    ${{ inputs.run_mode }}
       TEST_CANDIDATES:             ${{ inputs.test_candidates }}
+      QUIET_MODE:                  ${{ inputs.quiet_mode }}
       PIN_SOURCE:                  ${{ inputs.pin_source }}
       DRY_RUN:                     ${{ inputs.run_mode == 'Dry Run' }}
       PUBLISH_POSTS:               ${{ inputs.publish_posts }}
@@ -385,9 +410,18 @@ jobs:
           # it can't be locally unset by a later step (see kernel/checkpoint/engine.sh
           # for the fallout this caused). Nothing else in this job needs git
           # auth against SAGA-Build itself: kernel/addon sources are
-          # public clones, and kernel/checkpoint/engine.sh brings its own
-          # PERSONAL_TOKEN-embedded remote for its push.
+          # public clones, and the EcoSystem clone/manifest push bring their
+          # own PERSONAL_TOKEN-scoped auth.
           persist-credentials: false
+
+      # EcoSystem (repo privado) — patches, addons, ksu, branding, manifest.
+      # build.sh deriva SAGA_PATCH_DIR do ECOSYSTEM_DIR exportado abaixo.
+      - name: "Fetch EcoSystem"
+        id: fetch-ecosystem
+        uses: ./.github/actions/fetch-ecosystem
+        with:
+          gh-token: ${{ secrets.PERSONAL_TOKEN }}
+          ref: main
 
       # setup/runner_prep.sh: background cleanup with a recorded PID, swap with
       # retry, and a wait that only blocks when disk space is still too low.
@@ -413,6 +447,7 @@ jobs:
           lto-mode:     ${{ inputs.lto_mode }}
           default-ref:    ${{ github.event.repository.default_branch }}
           gh-token:       ${{ secrets.PERSONAL_TOKEN }}
+          cache-repo:     Andrews571/SAGA-Cache
 
       - name: "Disk Usage"
         run: df -h && du -sh ~/kernel-cache/ 2>/dev/null || true
@@ -457,6 +492,9 @@ jobs:
         if: always() && matrix.kernel_variant != 'VANILLA' && inputs.run_mode != 'Dry Run'
         env:
           GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+          PERSONAL_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+          ECOSYSTEM_DIR: ${{ github.workspace }}/ecosystem
+          SAGA_MOTOR_DIR: ${{ github.workspace }}
           ST_BUILD_OUTCOME: ${{ steps.build.outcome }}
           COOKING_LOG: ${{ runner.temp }}/cooking.log
           MX_KERNEL_VARIANT: ${{ matrix.kernel_variant }}
@@ -491,6 +529,27 @@ jobs:
           esac
           bash kernel/checkpoint/engine.sh "$OUTCOME" $COMPONENTS
 
+      # Fase 5 do briefing: o cooking.log contém trechos do código-fonte do
+      # kernel/addons — em vez de vazar só no log público do Actions, uma
+      # cópia vai para o release "build-logs" do SAGA-Cache (privado), onde
+      # dá pra consultar depois que o runner morrer. Nunca bloqueia a run.
+      - name: "Upload Failure Log (private SAGA-Cache)"
+        if: always() && steps.build.outcome == 'failure'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+          COOKING_LOG: ${{ runner.temp }}/cooking.log
+          LOG_VARIANT: ${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}
+          LOG_RUN_ID: ${{ github.run_id }}
+        run: |
+          [ -f "$COOKING_LOG" ] || { echo "no cooking.log to upload"; exit 0; }
+          gh release view build-logs --repo Andrews571/SAGA-Cache > /dev/null 2>&1 || \
+            gh release create build-logs --repo Andrews571/SAGA-Cache \
+              --title "Build Logs" --notes "Failure logs from SAGA builds (auto)" --prerelease || true
+          gh release upload build-logs "$COOKING_LOG#${LOG_VARIANT}-run${LOG_RUN_ID}.log" \
+            --repo Andrews571/SAGA-Cache --clobber || echo "log upload failed (non-blocking)"
+          echo "Log salvo em SAGA-Cache > releases > build-logs (privado)"
+
       - name: "Save Build Caches"  # LTO and ccache, both to GH Release
         if: always() && env.IS_MAKE == 'true'
         # All matrix variants upload to the same shared "cache" GH Release
@@ -519,6 +578,7 @@ jobs:
           lto-asset-name: lto-data-${{ inputs.kernel_version }}-${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}-${{ steps.setup-build-env.outputs.clang-variant-upper }}${{ inputs.lto_mode != 'NONE' && format('-{0}', inputs.lto_mode) || '' }}-${{ needs.prepare-matrix.outputs.safe_ref }}.tar.zst
           ccache-filename: ccache-data-${{ inputs.kernel_version }}-${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}-${{ steps.setup-build-env.outputs.clang-variant-upper }}${{ inputs.lto_mode != 'NONE' && format('-{0}', inputs.lto_mode) || '' }}-${{ needs.prepare-matrix.outputs.safe_ref }}.tar.zst
           gh-token:       ${{ secrets.PERSONAL_TOKEN }}
+          cache-repo:     Andrews571/SAGA-Cache
 
       - name: "Upload Variant Link"  # for channel post aggregation
         if: inputs.run_mode == 'Release'
@@ -574,6 +634,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      # EcoSystem com histórico (não depth=1): o changelog.py difa os pins
+      # contra o commit do EcoSystem anterior à última release (git
+      # rev-list --before). O clone mora em ecosystem/ (ECOSYSTEM_DIR).
+      - name: "Fetch EcoSystem (full history)"
+        env:
+          ECOSYSTEM_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+        run: |
+          set -euo pipefail
+          git -c http.https://github.com/.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$ECOSYSTEM_TOKEN" | base64)" \
+            clone --single-branch --branch main \
+            https://github.com/Andrews571/SAGA-EcoSystem.git "${{ github.workspace }}/ecosystem"
+
       - name: "Download Variant Links"
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -590,7 +662,11 @@ jobs:
           KERNEL_VERSION:  ${{ inputs.kernel_version }}
           MANUAL:          ${{ inputs.changelog }}
           LINKS_DIR:       /tmp/variant-links
-          RELEASES_REPO:   Andrews571/SAGA-Releases
+          # Release rehearsal (briefing D6): point to SAGA-Releases-Test by
+          # setting the repository variable RELEASES_REPO_TEST_MODE below —
+          # see the publish-kernel-release job for the full note.
+          RELEASES_REPO:   ${{ vars.RELEASES_REPO || 'Andrews571/SAGA-Releases' }}
+          ECOSYSTEM_DIR:   ${{ github.workspace }}/ecosystem
         run: python3 release/changelog.py
 
   notify-channel:
@@ -602,6 +678,14 @@ jobs:
     steps:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # EcoSystem — o unified_caption.py lê as descrições dos addons
+      # (kernel/addons/*/addon.meta) para o post do canal.
+      - name: "Fetch EcoSystem"
+        uses: ./.github/actions/fetch-ecosystem
+        with:
+          gh-token: ${{ secrets.PERSONAL_TOKEN }}
+          ref: main
 
       - name: "Download Variant Links"
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -618,7 +702,11 @@ jobs:
           TELEGRAM_CHAT_ID:           ${{ vars.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHANNEL_ID:        ${{ vars.TELEGRAM_CHANNEL_ID }}
           TELEGRAM_THREAD_ID_RELEASE: ${{ vars.TELEGRAM_THREAD_ID_RELEASE }}
-          SAGA_PATCH_DIR: ${{ github.workspace }}
+          # Rehearsal (briefing D7): while this variable is set, the channel
+          # post goes ONLY to the private test group and nothing is sent to
+          # the public channel. Unset it for a real release.
+          TELEGRAM_CHAT_ID_TEST:      ${{ vars.TELEGRAM_CHAT_ID_TEST }}
+          SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
           LINKS_DIR:           /tmp/variant-links
           KERNEL_VERSION:      ${{ inputs.kernel_version }}
           ADDONS:              ${{ needs.prepare-matrix.outputs.addons }}
@@ -677,7 +765,13 @@ jobs:
         env:
           GH_TOKEN:           ${{ secrets.SAGA_RELEASES_TOKEN }}
           LINKS_DIR:          /tmp/variant-links
-          RELEASES_REPO:      Andrews571/SAGA-Releases
+          # Release rehearsal (briefing D6): default stays the production
+          # repo; set the repository VARIABLE RELEASES_REPO to
+          # "Andrews571/SAGA-Releases-Test" during rehearsals, then remove
+          # the variable (or set it back) to publish for real. The variable
+          # never lands in the yaml, so a rehearsal branch can't ship by
+          # accident.
+          RELEASES_REPO:      ${{ vars.RELEASES_REPO || 'Andrews571/SAGA-Releases' }}
           ZIP_DIR:            /tmp/kernels
           ADDON_PROFILE:      ${{ inputs.addon_profile }}
           ADDONS:             ${{ needs.prepare-matrix.outputs.addons }}
