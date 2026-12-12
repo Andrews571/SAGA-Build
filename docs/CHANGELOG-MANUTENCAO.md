@@ -5,6 +5,20 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M24 — Modo ensaio de release (D6/D7) e ensaio completo verde
+**Arquivos:** `.github/workflows/build.yml`, `release/telegram/telegram.sh`, `release/telegram/channel_post.sh`, variáveis de repo `RELEASES_REPO` + `TELEGRAM_CHAT_ID_TEST`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| `RELEASES_REPO` como variável de repo | O ensaio de release precisa publicar no SAGA-Releases-Test (privado) sem editar o yaml de produção | `RELEASES_REPO: ${{ vars.RELEASES_REPO \|\| 'Andrews571/SAGA-Releases' }}` nos jobs changelog e publish; ensaio = setar a variável, produção = unset |
+| `TELEGRAM_CHAT_ID_TEST` (modo ensaio do Telegram) | Posts de ensaio vão ao grupo privado SAGA-TESTs; canal público e grupo de discussão só recebem release real | `telegram.sh`: envia o zip ao grupo de teste e grava o variant link (formato idêntico ao de produção); `channel_post.sh`: um único post unificado no grupo de teste, nada público |
+| Correção de ordem no bloco de ensaio | Primeiro ensaio: `CAPTION: unbound variable` derrubou as 4 variantes pós-empacotamento (run 48863904033) | Bloco movido para depois do caption builder |
+| Correção do variant link no ensaio | Segundo ensaio: post unificado sem links (`LINKS_DIR not found`) porque o bloco retornava antes de gravá-los (run 48870914041) | Bloco de ensaio grava o JSON do link com o message_id do grupo de teste |
+
+**Ensaio completo (run 48907325331, 2026-12-12): 11/11 jobs verdes.** 4 variantes compiladas (THIN, pins estáveis recém-promovidos), 4 zips no grupo privado, post unificado (1163 chars), release `kernel-malachite-6.1.187-R566` no SAGA-Releases-Test com 4 zips + saga-release.json (channel malachite, 15 addons, recommended RESUKISU+SUSFS) + BUILD-INFO.md, ponteiro `ptr-malachite` atualizado. Token `SAGA_RELEASES_TOKEN` fine-grained ganhou acesso Contents R/W ao SAGA-Releases-Test (404 antes, ok depois).
+
+---
+
 ## M23 — Testes da migração na branch `feat/ecosystem-consumer` (Dry Run → Warm Run → Build)
 **Arquivos:** `release/zip_check.sh`, repos `SAGA-Cache`/`SAGA-Releases-Test` (init), variável `TELEGRAM_CHAT_ID_TEST`
 
