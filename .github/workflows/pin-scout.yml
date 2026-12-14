@@ -84,16 +84,19 @@ jobs:
           # build real (H1). Warm Run continua: o scout só GRAVA
           # candidato; a promoção a estável continua exigindo o build
           # completo com pin_source=candidate (engine.sh).
-          REF_DEFAULTS=$(python3 - <<'PY'
-          import re
-          src = open('.github/workflows/build.yml', encoding='utf-8').read()
-          def default_of(inp):
-              m = re.search(r'\n(\s+)' + re.escape(inp) + r':\s*\n(?:\1\s+#.*\n)*(?:\1\s+\w+:\s*.*\n)*?\1\s+default:\s*"?([^"\n#]+)"?', src)
-              return m.group(2).strip() if m else ''
-          for k in ('build_system', 'kernel_source', 'addon_profile', 'lto_mode', 'tick_rate'):
-              print(f'{k}={default_of(k)}')
-          PY
-          )
+          # Defaults lidos do próprio YAML com awk (sem heredoc Python:
+          # heredocs indentados dentro do run: | quebravam no runner,
+          # "line 20: -: command not found", exit 127).
+          REF_DEFAULTS=$(awk '
+            function flush() { if (cur != "" && $0 ~ "^[ ]+" cur ":") want = 1 }
+            BEGIN { want = 0; cur = "" }
+            /^[ ]+[a-z_]+:$/ { cur = substr($1, 1, length($1)-1); want = (cur in KEYS) }
+            /^[ ]+default:/ && want {
+              sub(/^[ ]+default:[ ]*/, ""); sub(/[ ]+#.*$/, ""); gsub(/"/, "")
+              print cur "=" $0; want = 0
+            }
+            BEGIN { split("build_system kernel_source addon_profile lto_mode tick_rate", tmp, " "); for (i in tmp) KEYS[tmp[i]] = 1 }
+          ' .github/workflows/build.yml)
           eval "$REF_DEFAULTS"
           echo "Reference config: build_system=${build_system:-Make - Greenforce} kernel_source=${kernel_source:-live} addon_profile=${addon_profile:-Malachite_Addons} lto=${lto_mode:-FULL} tick=${tick_rate:-500}"
 
