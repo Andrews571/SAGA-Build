@@ -92,7 +92,10 @@ jobs:
             BEGIN { want = 0; cur = "" }
             /^[ ]+[a-z_]+:$/ { cur = substr($1, 1, length($1)-1); want = (cur in KEYS) }
             /^[ ]+default:/ && want {
-              sub(/^[ ]+default:[ ]*/, ""); sub(/[ ]+#.*$/, ""); gsub(/"/, "")
+              sub(/^[ ]+default:[ ]*/, ""); sub(/[ ]+#.*$/, "")
+              # Aspas preservadas: eval precisa de "Make - Greenforce"
+              # citado, senão executa "-" como comando (exit 127).
+              if ($0 !~ /^".*"$/) $0 = "\"" $0 "\""
               print cur "=" $0; want = 0
             }
             BEGIN { split("build_system kernel_source addon_profile lto_mode tick_rate", tmp, " "); for (i in tmp) KEYS[tmp[i]] = 1 }
