@@ -18,10 +18,8 @@ on:
         description: "Kernel Version"
         type: choice
         default: "6.1"
-        # Only versions that have a kernel/android*-<version>-lts folder in the
-        # EcoSystem repo belong here. Adding a new kernel = add the folder there
-        # AND the option here (the "Validate Kernel Version" step below fails
-        # fast if they drift).
+        # Versões precisam ter pasta kernel/android*-*-lts no EcoSystem
+        # (o passo "Validate Kernel Version" falha rápido se divergirem).
         options:
           - "6.1"
       kernel_source:
@@ -31,9 +29,7 @@ on:
         options:
           - "live"
           - "live-staging"
-          # "mirror" removed (briefing F3): the mirror repo is being
-          # retired — use kernel-source.yml in SAGA-EcoSystem for baseline
-          # comparisons instead.
+          # "mirror" removido — use kernel-source.yml no SAGA-EcoSystem.
           - "upgrade-193"
       ksunext:
         description: "KernelSU-Next"
@@ -98,10 +94,8 @@ on:
       lto_mode:
         description: "LTO"
         type: choice
-        # THIN é o default desde o H2 (15/12): FULL LTO nas variantes KSU
-        # virou loteria no runner de 15 GB (2/6 hoje, "runner lost" no
-        # link) e o usuário escolheu THIN pra tudo, VANILLA incluso.
-        # FULL continua disponível à mão pro que vier a caber.
+        # THIN default: FULL estourava a RAM do runner (15 GB) no link das
+        # variantes KSU. FULL segue disponível à mão.
         default: "THIN"
         options:
           - "NONE"
@@ -117,11 +111,11 @@ on:
           - "Build"
           - "Release"
       publish_posts:
-        description: "Publicar posts (Telegram em qualquer canal/tópico + SAGA-Releases). DESMARCADO: só builda, o zip fica nos Artifacts do GitHub e nada é postado. MARCADO: publicação normal"
+        description: "Publicar posts (Telegram + SAGA-Releases). Desmarcado: só builda, zip fica nos Artifacts"
         type: boolean
         default: false
       quiet_mode:
-        description: "Quiet Mode: em caso de falha, NÃO abre issue pública com trecho do log (o log completo vai só para o release build-logs do SAGA-Cache, privado). Use em builds de teste de patch não-publicado."
+        description: "Quiet Mode: não abre issue pública em falhas (log vai ao SAGA-Cache, privado)"
         type: boolean
         default: false
       test_candidates:
@@ -129,7 +123,7 @@ on:
         type: boolean
         default: false
       pin_source:
-        description: "Versão dos gerenciadores root/SuSFS: stable = último promovido (padrão) | candidate = candidato que compilou; um build completo com sucesso promove o candidato a estável automaticamente"
+        description: "Pins: stable = último promovido | candidate = candidato pendente; build completo com sucesso promove a estável"
         type: choice
         default: "stable"
         options:
@@ -147,23 +141,15 @@ on:
           - "yes"
           - "no"
 
-# No workflow-level concurrency lock: each dispatch is left free to run
-# in parallel with others (including same kernel_version), so different
-# variant/LTO/build-system combos can be tried side by side. This is
-# safe for kernel/<android_ver>-<kernel_version>-lts/manifest.json — kernel/checkpoint/engine.sh already
-# handles concurrent writers via its fetch-rebase-push retry loop
-# (originally built for the matrix jobs within a single run, but it
-# doesn't care whether the writer is from this run or another one).
-# ccache-ECS is a remote cache, also fine under concurrent access.
-# Re-add a `concurrency:` block here if runner-minute usage or GH API
-# rate limits from many simultaneous runs become a real problem.
+# Sem lock de concorrência no workflow: runs paralelas são seguras —
+# engine.sh já resolve escrita concorrente no manifest (fetch-rebase-push
+# com retry) e o ccache-ECS é cache remoto. Re-adicionar `concurrency:`
+# só se limites de minutos/API virarem problema real.
 
 env:
   DEBIAN_FRONTEND: noninteractive
-  # Single source of truth for "is this a Make build" — referenced via
-  # env.IS_MAKE in step-level `if:` conditions below. Job-level `env:` blocks
-  # can't use the env context to reference this (GitHub Actions limitation),
-  # so those re-derive startsWith(inputs.build_system, 'Make') inline instead.
+  # Fonte única de "é build Make?" — consultado via env.IS_MAKE nos `if:`
+  # dos steps (job-level env não pode usar o contexto env).
   IS_MAKE: ${{ startsWith(inputs.build_system, 'Make') }}
 
 permissions:
@@ -176,50 +162,27 @@ jobs:
   # ======================================================
   prepare-matrix:
     name: "Prepare Arsenal"
-    # ubuntu-24.04 on purpose (D11): cache keys embed $ImageOS, and the
-    # Start-Build jobs below run on ubuntu-24.04. With ubuntu-latest
-    # (now 26.04) prepare-matrix saved clang-*-ubuntu26 caches that no
-    # build job ever hit — every job re-downloaded the toolchain over
-    # the network (and got exposed to API 403s). Same image as the
-    # readers, or the cache never matches.
+    # ubuntu-24.04 fixo (não latest): os cache keys embutem $ImageOS — a
+    # imagem tem que ser a mesma dos jobs de build ou o cache nunca bate.
     runs-on: ubuntu-24.04
-    # Scoped ONLY to this job, not the workflow (see the no-workflow-lock
-    # comment above) — Start-Build still runs fully parallel always.
-    # update_arsenal="yes" deletes+rebuilds a *shared* cache key
-    # (arsenal-MAKE-<version>-<source>-<image>, clang-<variant>-<image>) — if a second
-    # dispatch's restore lands in the delete->rebuild->save window of a
-    # concurrent refresh, it gets a spurious miss, rebuilds redundantly,
-    # and both jobs race to save the same key (last save silently wins,
-    # possibly discarding the refresh you asked for — no error, just a
-    # cache that isn't what you expected). Refreshes are rare/manual, so
-    # queuing all of them behind one single-slot group ('arsenal-refresh')
-    # costs nothing in practice and removes the whole race. Non-refresh
-    # runs get a unique group (their own run_id) — i.e. never blocked.
+    # Single-slot de concorrência SÓ para refresh de arsenal (update_arsenal=yes):
+    # evita corrida delete->rebuild->save no cache compartilhado. Demais runs
+    # usam grupo único (run_id) — nunca bloqueiam.
     concurrency:
       group: ${{ inputs.update_arsenal == 'yes' && 'arsenal-refresh' || format('arsenal-noop-{0}', github.run_id) }}
       cancel-in-progress: false
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
       addons: ${{ steps.set.outputs.addons }}
-      # github.ref_name as-is (e.g. "test/saga-kernel-source") breaks
-      # anywhere it's used as a filesystem path component — the "/" turns
-      # ccache-prefix/lto-asset-name into a bogus extra directory level tar
-      # can't write to. Sanitized once here, reused by Start-Build instead
-      # of every consumer re-deriving (and re-risking) it independently.
+      # ref_name sanitizado ("->"-" p/ uso como componente de path de cache)
       safe_ref: ${{ steps.set.outputs.safe_ref }}
-      # Whether Prepare Arsenal just force-refreshed the shared clang/kernel/AK3
-      # caches this run. Start-Build's own USE_*_CACHE flags are hardcoded
-      # "true" (it always restores — never independently re-downloads), so
-      # this is the only way the scripts it runs can tell an honestly-fresh
-      # restore apart from a pre-existing-cache restore in their log output.
+      # true se este run force-refreshou os caches compartilhados
       cache_refreshed: ${{ inputs.update_arsenal == 'yes' }}
 
     env:
       PERSONAL_TOKEN:   ${{ secrets.PERSONAL_TOKEN }}
-      # Reserve-path API auth for clang downloads (C2: 403 on unauthenticated
-      # api.github.com with parallel matrix jobs). SAGA_API_TOKEN on purpose,
-      # not GH_TOKEN — several scripts enable extra behavior when GH_TOKEN
-      # exists, a generic GH_TOKEN here would have side effects there.
+      # Auth p/ download de clang via API (SAGA_API_TOKEN de propósito:
+      # GH_TOKEN genérico tem efeitos colaterais em alguns scripts)
       SAGA_API_TOKEN:   ${{ secrets.PERSONAL_TOKEN }}
       USE_KERNEL_CACHE: ${{ inputs.update_arsenal != 'yes' }}
       USE_AK3_CACHE:    ${{ inputs.update_arsenal != 'yes' }}
@@ -233,10 +196,8 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # EcoSystem (repo privado) — patches, addons, manifest de pins. O clone
-      # mora em $GITHUB_WORKSPACE/ecosystem (ECOSYSTEM_DIR) e autentica num
-      # header de uma única invocation do git (nada de token na URL ou no
-      # .git/config). build.sh deriva SAGA_PATCH_DIR dele.
+      # EcoSystem (privado) clonado em ecosystem/ — build.sh deriva
+      # SAGA_PATCH_DIR dele. Token só num header de uma invocation git.
       - name: "Fetch EcoSystem"
         id: fetch-ecosystem
         uses: ./.github/actions/fetch-ecosystem
@@ -244,8 +205,7 @@ jobs:
           gh-token: ${{ secrets.PERSONAL_TOKEN }}
           ref: main
 
-      # Fails in seconds (instead of after minutes of setup) when the chosen
-      # kernel version has no patch folder — same condition build.sh checks late.
+      # Falha em segundos se a versão escolhida não tem pasta de patches
       - name: "Validate Kernel Version"
         run: |
           supported=$(find ecosystem/kernel -maxdepth 1 -type d -name 'android*-*-lts' \
@@ -286,18 +246,9 @@ jobs:
           matrix_json=$(printf '%s\n' "${variants[@]}" | jq -cs '{include: .}')
           echo "matrix=${matrix_json}" >> $GITHUB_OUTPUT
 
-          # Single source of truth for the ADDONS list — reused by Start-Build
-          # and notify-channel via this job's output, instead of each job
-          # rebuilding the same string from inputs independently.
-          # Profile decides the I/O scheduler + CPU governor stack (each of
-          # these addons already sets its own default: ADIOS/ADIOS-Clutch via
-          # CONFIG_MQ_IOSCHED_DEFAULT_ADIOS + boot enforcer, cc-governor via
-          # its delayed cpufreq enforcer). Order matters: bore-warp after bore.
-          # CPU scheduler: BORE (CFS) in Default/CC; Malachite_Addons swaps it for
-          # EEVDF + BORE 7.0 + DELAY_DEQUEUE (single addon 'eevdf-bore'; exclusive with
-          # bore/bore-warp) and adds MGLRU v2.1 + PSI/rmap backports (single addon 'mglru', only
-          # here: there is no manual MGLRU toggle). le9uo and kcompressd are always on (no toggle),
-          # in every profile, right after mglru.
+          # Fonte única da lista ADDONS (reusada por Start-Build e notify).
+          # Ordem importa: bore-warp depois de bore; le9uo/kcompressd sempre
+          # ligados. Malachite usa eevdf-bore + mglru; CC usa bore-warp+cc.
           SCHED_ADDON="bore"
           PROFILE_MGLRU=""
           if [ "${ADDON_PROFILE}" = "CC_Addons" ]; then
@@ -317,12 +268,8 @@ jobs:
           echo "safe_ref=${SAFE_REF}" >> $GITHUB_OUTPUT
 
       - name: "Preflight — Validate Addons"
-        # Catches a folder/token mismatch (e.g. the zram_ir/zram-ir bug)
-        # in ~1 second, before Setup Arsenal spends real runner time on
-        # cache restore/rebuild for a build that would silently skip an
-        # addon later. Convention this enforces: the addon's folder name,
-        # its script name, and the token used in ADDONS above must all be
-        # identical — kernel/addons/<name>/<name>.sh.
+        # Pega drift pasta/token em ~1s antes do setup pesado. Convenção:
+        # kernel/addons/<name>/<name>.sh — token ADDONS == nome da pasta.
         env:
           ST_SET_ADDONS: ${{ steps.set.outputs.addons }}
         run: |
@@ -360,36 +307,27 @@ jobs:
     strategy:
       matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix) }}
       fail-fast: false
-      # VANILLA (o controle) morreu de OOM 3x seguidas em runs com as 4
-      # variantes — mas passou 2x quando rodou só com as KSU (49406782456:
-      # KSUNEXT+SUKISU ✅ 15 min, VANILLA ❌) e sozinho em 20 min
-      # (49439761397 ✅). Runner com 15 GB no limite do FULL LTO: com 4
-      # jobs simultâneos, a fatia que sobra pras compilações de fundo
-      # (arquivos em comum) é menor e o link estoura. 3 por vez mantém o
-      # total rápido (cache quente: ~15 min/variante) com folga.
+      # 3 em vez de 4: runner de 15 GB no teto do link LTO — o VANILLA OOMava
+      # só em runs de 4 variantes (passa sozinho ou com 3). Cache quente
+      # fica ~15 min/variante do mesmo jeito.
       max-parallel: 3
 
     env:
       PERSONAL_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
-      # EcoSystem clone path — build.sh/arsenal.sh derive SAGA_PATCH_DIR
-      # (addons, ksu, branding, pins manifest) from this.
+      # build.sh/arsenal.sh derivam SAGA_PATCH_DIR deste caminho
       ECOSYSTEM_DIR:               ${{ github.workspace }}/ecosystem
-      # Reserve-path API auth for clang downloads (C2 — see prepare-matrix)
-      SAGA_API_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
+      SAGA_API_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}  # auth API clang
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID:            ${{ vars.TELEGRAM_CHAT_ID }}
-      # Rehearsal (briefing D7): while set, per-variant posts go ONLY to the
-      # private test group — public channel/group receive nothing.
+      # Ensaio: se setada, posts por variante vão SÓ ao grupo de teste privado
       TELEGRAM_CHAT_ID_TEST:       ${{ vars.TELEGRAM_CHAT_ID_TEST }}
       TELEGRAM_THREAD_ID_TEST:     ${{ vars.TELEGRAM_THREAD_ID_TEST }}
       TELEGRAM_THREAD_ID_RELEASE:  ${{ vars.TELEGRAM_THREAD_ID_RELEASE }}
       USE_KERNEL_CACHE:            "true"
       USE_AK3_CACHE:               "true"
       USE_CLANG_CACHE:             "true"
-      # Always restores — Prepare Arsenal is the single choke point that
-      # decides whether the shared cache is fresh (see its cache_refreshed
-      # output). Passed through so restore-path log messages can say which
-      # case they're in instead of a bare "restored from cache".
+      # Prepare Arsenal é o único ponto que decide frescor do cache; isto
+      # é só informativo pro log de restore
       CACHE_REFRESHED:             ${{ needs.prepare-matrix.outputs.cache_refreshed }}
       KERNEL_VARIANT:               ${{ matrix.kernel_variant }}
       SUSFS_ENABLED:               ${{ matrix.susfs }}
@@ -407,9 +345,9 @@ jobs:
       KERNEL_SOURCE:               ${{ inputs.kernel_source }}
       CCACHE_DIR:                  ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
       CCACHE_MAXSIZE:              ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
-      # Runner disk cleanup (setup/runner_prep.sh). Change WITHOUT a commit via
-      # Settings > Variables > Actions: FREE_DISK_LEVEL = none | lean | full, DISK_NEED_GB.
-      ADDON_PROFILE:               ${{ inputs.addon_profile }}   # CC_Addons => SAGA_CC-..., Malachite_Addons => Malachite-Kernel-...
+      # Runner disk cleanup (setup/runner_prep.sh) — ajustável sem commit
+      # via Settings > Variables: FREE_DISK_LEVEL = none|lean|full, DISK_NEED_GB
+      ADDON_PROFILE:               ${{ inputs.addon_profile }}
       FREE_DISK_LEVEL:             ${{ vars.FREE_DISK_LEVEL || 'lean' }}
       DISK_NEED_GB:                ${{ vars.DISK_NEED_GB || '30' }}
 
@@ -417,17 +355,10 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # v6+ persists creds via a global includeIf.gitdir config pointing
-          # at a file under $RUNNER_TEMP, not .git/config in this repo — so
-          # it can't be locally unset by a later step (see kernel/checkpoint/engine.sh
-          # for the fallout this caused). Nothing else in this job needs git
-          # auth against SAGA-Build itself: kernel/addon sources are
-          # public clones, and the EcoSystem clone/manifest push bring their
-          # own PERSONAL_TOKEN-scoped auth.
+          # v6+ persiste creds em config global (fora do .git/config), não
+          # unsetável por step — e nada mais aqui precisa de auth git.
           persist-credentials: false
 
-      # EcoSystem (repo privado) — patches, addons, ksu, branding, manifest.
-      # build.sh deriva SAGA_PATCH_DIR do ECOSYSTEM_DIR exportado abaixo.
       - name: "Fetch EcoSystem"
         id: fetch-ecosystem
         uses: ./.github/actions/fetch-ecosystem
@@ -435,8 +366,7 @@ jobs:
           gh-token: ${{ secrets.PERSONAL_TOKEN }}
           ref: main
 
-      # setup/runner_prep.sh: background cleanup with a recorded PID, swap with
-      # retry, and a wait that only blocks when disk space is still too low.
+      # Cleanup de disco em background + swap, com espera só se faltar espaço
       - name: "Free Disk Space"
         run: bash setup/runner_prep.sh free-disk
 
@@ -470,19 +400,14 @@ jobs:
 
       - name: "Cooking (${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }})"
         id: build
-        # shell: bash = `bash -eo pipefail`: o exit code do build.sh sobrevive ao
-        # tee. O log vira a evidência que o checkpoint usa pra dizer se a falha
-        # é do gerenciador, do kernel/addons ou de infra (engine.sh).
+        # bash -eo pipefail: exit code do build.sh sobrevive ao tee. O log
+        # vira evidência que o engine.sh usa pra classificar a falha.
         shell: bash
         run: bash build.sh 2>&1 | tee "$RUNNER_TEMP/cooking.log"
 
       - name: "Upload Kernel Build Artifact"
-        # ZIP_PATH is only exported (via anykernel.sh → $GITHUB_ENV) once
-        # run_release() runs in build.sh — Warm Run mode exits main() before
-        # that point, so there's nothing to upload there. Uploaded via the
-        # built-in Actions token, no PERSONAL_TOKEN/secrets needed at all —
-        # this is what lets a fork with zero secrets configured still get
-        # its build output, instead of it only ever reaching Telegram.
+        # ZIP_PATH só é exportado em Release/Build (Warm Run sai antes).
+        # Upload via token nativo do Actions — fork sem secrets recebe o zip.
         if: always() && steps.build.outcome == 'success' && env.ZIP_PATH != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -562,31 +487,19 @@ jobs:
             --repo Andrews571/SAGA-Cache --clobber || echo "log upload failed (non-blocking)"
           echo "Log salvo em SAGA-Cache > releases > build-logs (privado)"
 
-      - name: "Save Build Caches"  # LTO and ccache, both to GH Release
+      - name: "Save Build Caches"  # LTO e ccache -> GH Release (SAGA-Cache)
         if: always() && env.IS_MAKE == 'true'
-        # All matrix variants upload to the same shared "cache" GH Release
-        # concurrently. A stuck/slow upload here previously ran unbounded
-        # up to the job's 90-minute timeout instead of failing fast — cap
-        # it well below that so a hang surfaces quickly instead of quietly
-        # eating most of the job's time budget.
+        # Cap abaixo do timeout do job: upload preso falha rápido em vez
+        # de comer o orçamento de 90 min.
         timeout-minutes: 15
         uses: ./.github/actions/save-build-caches
         with:
           build-system:   ${{ inputs.build_system }}
           lto-mode:     ${{ inputs.lto_mode }}
-          # Both filenames share the same field order — {type}-data,
-          # kernel_version, kernel_variant(+SUSFS), clang variant (upper) +
-          # lto_mode, ref — so the two asset types line up visually in the
-          # Release's Assets list, and sort next to each other since the
-          # type prefix is the only difference. Both include susfs: the LTO
-          # one didn't before, which meant a SUSFS and non-SUSFS build of
-          # the same variant/clang/ref silently clobbered and restored each
-          # other's LTO cache (their compiled IR differs, since susfs
-          # patches add code that feeds into LTO). clang-variant-upper is a
-          # separate output from setup-build-env specifically for these
-          # filenames — GitHub Actions expressions have no uppercase
-          # function, and the original clang-variant output still needs to
-          # stay as-is for the clang cache key elsewhere.
+          # Filenames compartilham a ordem de campos (type, versão, variante
+          # +SUSFS, clang+LTO, ref) p/ alinhar visualmente na lista de assets.
+          # Ambos incluem susfs: IR compilada difere entre SUSFS/não-SUSFS —
+          # sem isso os caches se sobrescreviam silenciosamente.
           lto-asset-name: lto-data-${{ inputs.kernel_version }}-${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}-${{ steps.setup-build-env.outputs.clang-variant-upper }}${{ inputs.lto_mode != 'NONE' && format('-{0}', inputs.lto_mode) || '' }}-${{ needs.prepare-matrix.outputs.safe_ref }}.tar.zst
           ccache-filename: ccache-data-${{ inputs.kernel_version }}-${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}-${{ steps.setup-build-env.outputs.clang-variant-upper }}${{ inputs.lto_mode != 'NONE' && format('-{0}', inputs.lto_mode) || '' }}-${{ needs.prepare-matrix.outputs.safe_ref }}.tar.zst
           gh-token:       ${{ secrets.PERSONAL_TOKEN }}
@@ -601,17 +514,10 @@ jobs:
           if-no-files-found: ignore
 
   # ======================================================
-  # NOTIFY CHANNEL (after all builds)
+  # DIAGNÓSTICO + CHANGELOG + NOTIFICAÇÃO + RELEASE (pós-build)
   # ======================================================
-  # ======================================================
-  # AUTOMATIC CHANGELOG (Release only) — compares with the previous release of the same
-  # channel: Linux/pins/addons/toolchain diffs + "Changelog:" commit trailers.
-  # continue-on-error: if it fails, the manual `changelog` input is used as before.
-  # Details: docs/CHANGELOG-RELEASE.md
-  # ======================================================
-  # Diagnóstico do run: usa a variante VANILLA como controle pra dizer se a falha
-  # é do kernel/addons ou do gerenciador (kernel/checkpoint/run_diagnosis.sh).
-  # Só lê o resultado dos jobs da própria run; nunca falha o workflow.
+  # diagnose: usa VANILLA como controle pra dizer se a falha é do
+  # kernel/addons ou do gerenciador (run_diagnosis.sh). Nunca falha o run.
   diagnose:
     name: "Diagnóstico (controle VANILLA)"
     needs: [prepare-matrix, Start-Build]
@@ -631,6 +537,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash "$GITHUB_WORKSPACE/kernel/checkpoint/run_diagnosis.sh"
 
+  # changelog automático (Release): compara com a release anterior do canal
+  # (diffs de Linux/pins/addons/toolchain + trailers "Changelog:").
+  # Falha -> cai no input manual `changelog`. Detalhes: docs/CHANGELOG-RELEASE.md
   changelog:
     name: "Build Changelog"
     needs: [prepare-matrix, Start-Build]
@@ -646,9 +555,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # EcoSystem com histórico (não depth=1): o changelog.py difa os pins
-      # contra o commit do EcoSystem anterior à última release (git
-      # rev-list --before). O clone mora em ecosystem/ (ECOSYSTEM_DIR).
+      # EcoSystem com histórico: changelog.py difa os pins contra o commit
+      # anterior à última release
       - name: "Fetch EcoSystem (full history)"
         env:
           ECOSYSTEM_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
@@ -674,9 +582,6 @@ jobs:
           KERNEL_VERSION:  ${{ inputs.kernel_version }}
           MANUAL:          ${{ inputs.changelog }}
           LINKS_DIR:       /tmp/variant-links
-          # Release rehearsal (briefing D6): point to SAGA-Releases-Test by
-          # setting the repository variable RELEASES_REPO_TEST_MODE below —
-          # see the publish-kernel-release job for the full note.
           RELEASES_REPO:   ${{ vars.RELEASES_REPO || 'Andrews571/SAGA-Releases' }}
           ECOSYSTEM_DIR:   ${{ github.workspace }}/ecosystem
         run: python3 release/changelog.py
@@ -714,9 +619,7 @@ jobs:
           TELEGRAM_CHAT_ID:           ${{ vars.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHANNEL_ID:        ${{ vars.TELEGRAM_CHANNEL_ID }}
           TELEGRAM_THREAD_ID_RELEASE: ${{ vars.TELEGRAM_THREAD_ID_RELEASE }}
-          # Rehearsal (briefing D7): while this variable is set, the channel
-          # post goes ONLY to the private test group and nothing is sent to
-          # the public channel. Unset it for a real release.
+          # Ensaio: setada -> post vai SÓ ao grupo de teste privado
           TELEGRAM_CHAT_ID_TEST:      ${{ vars.TELEGRAM_CHAT_ID_TEST }}
           SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
           LINKS_DIR:           /tmp/variant-links
@@ -725,12 +628,8 @@ jobs:
           CHANGELOG:           ${{ needs.changelog.outputs.text || inputs.changelog }}
           GITHUB_RUN_NUMBER:   ${{ github.run_number }}
           ADDON_PROFILE:       ${{ inputs.addon_profile }}
-          # Lets channel_post.sh diff "variants selected for this run" against
-          # "variants that actually produced a download link", so a matrix
-          # job that failed (e.g. SUKISU with no promoted pin yet) surfaces
-          # as an explicit warning in the post instead of silently vanishing
-          # from the Download list while a stale manual changelog entry still
-          # claims it shipped.
+          # channel_post.sh compara "variantes pedidas" × "com link" e
+          # marca explicitamente no post a que falhou em vez de omiti-la
           EXPECTED_MATRIX_JSON: ${{ needs.prepare-matrix.outputs.matrix }}
           GITHUB_SHA:          ${{ github.sha }}
           GITHUB_SERVER_URL:   ${{ github.server_url }}
@@ -738,13 +637,11 @@ jobs:
           GITHUB_RUN_ID:       ${{ github.run_id }}
         run: bash release/telegram/channel_post.sh
 
-  # ======================================================
-  # PUBLISH KERNEL RELEASE (SAGA-Releases) - OTA do SAGA App
-  # ======================================================
-  # Roda depois de todas as variantes. Um release por run, com os zips de
-  # todas as variantes + saga-release.json, e atualiza o ponteiro do canal:
-  #   Default_Addons -> ptr-stable      | CC_Addons -> ptr-experimental
-  #   run_mode Release -> release oficial | run_mode Build -> release de teste
+  # PUBLISH KERNEL RELEASE (SAGA-Releases) — OTA do SAGA App. Um release
+  # por run com os zips de todas as variantes + saga-release.json, e
+  # atualiza o ponteiro do canal:
+  #   Default_Addons -> ptr-stable | CC_Addons -> ptr-experimental
+  #   run_mode Release -> oficial | run_mode Build -> release de teste
   publish-kernel-release:
     name: "Publish Kernel Release"
     runs-on: ubuntu-latest
@@ -777,12 +674,8 @@ jobs:
         env:
           GH_TOKEN:           ${{ secrets.SAGA_RELEASES_TOKEN }}
           LINKS_DIR:          /tmp/variant-links
-          # Release rehearsal (briefing D6): default stays the production
-          # repo; set the repository VARIABLE RELEASES_REPO to
-          # "Andrews571/SAGA-Releases-Test" during rehearsals, then remove
-          # the variable (or set it back) to publish for real. The variable
-          # never lands in the yaml, so a rehearsal branch can't ship by
-          # accident.
+          # Ensaio: variable RELEASES_REPO="Andrews571/SAGA-Releases-Test"
+          # redireciona; production = variable ausente (nunca entra no yaml)
           RELEASES_REPO:      ${{ vars.RELEASES_REPO || 'Andrews571/SAGA-Releases' }}
           ZIP_DIR:            /tmp/kernels
           ADDON_PROFILE:      ${{ inputs.addon_profile }}
@@ -796,9 +689,7 @@ jobs:
           GITHUB_RUN_ID:      ${{ github.run_id }}
         run: bash release/github/github_release.sh
 
-  # ======================================================
-  # FAILURE ALERT — Telegram message (with log links) when a Build/Release run fails
-  # ======================================================
+  # ALERTA DE FALHA — Telegram com links de log quando Build/Release falha
   notify-failure:
     name: "Notify Failure"
     needs: [prepare-matrix, Start-Build, notify-channel, publish-kernel-release]
@@ -807,7 +698,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read     # list the failed jobs of this run
+      actions: read     # lista os jobs falhos desta run
     steps:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
