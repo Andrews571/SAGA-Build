@@ -5,6 +5,49 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M24 — Modo ensaio de release (D6/D7) e ensaio completo verde
+**Arquivos:** `.github/workflows/build.yml`, `release/telegram/telegram.sh`, `release/telegram/channel_post.sh`, variáveis de repo `RELEASES_REPO` + `TELEGRAM_CHAT_ID_TEST`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| `RELEASES_REPO` como variável de repo | O ensaio de release precisa publicar no SAGA-Releases-Test (privado) sem editar o yaml de produção | `RELEASES_REPO: ${{ vars.RELEASES_REPO \|\| 'Andrews571/SAGA-Releases' }}` nos jobs changelog e publish; ensaio = setar a variável, produção = unset |
+| `TELEGRAM_CHAT_ID_TEST` (modo ensaio do Telegram) | Posts de ensaio vão ao grupo privado SAGA-TESTs; canal público e grupo de discussão só recebem release real | `telegram.sh`: envia o zip ao grupo de teste e grava o variant link (formato idêntico ao de produção); `channel_post.sh`: um único post unificado no grupo de teste, nada público |
+| Correção de ordem no bloco de ensaio | Primeiro ensaio: `CAPTION: unbound variable` derrubou as 4 variantes pós-empacotamento (run 48863904033) | Bloco movido para depois do caption builder |
+| Correção do variant link no ensaio | Segundo ensaio: post unificado sem links (`LINKS_DIR not found`) porque o bloco retornava antes de gravá-los (run 48870914041) | Bloco de ensaio grava o JSON do link com o message_id do grupo de teste |
+
+**Ensaio completo (run 48907325331, 2026-12-12): 11/11 jobs verdes.** 4 variantes compiladas (THIN, pins estáveis recém-promovidos), 4 zips no grupo privado, post unificado (1163 chars), release `kernel-malachite-6.1.187-R566` no SAGA-Releases-Test com 4 zips + saga-release.json (channel malachite, 15 addons, recommended RESUKISU+SUSFS) + BUILD-INFO.md, ponteiro `ptr-malachite` atualizado. Token `SAGA_RELEASES_TOKEN` fine-grained ganhou acesso Contents R/W ao SAGA-Releases-Test (404 antes, ok depois).
+
+---
+
+## M23 — Testes da migração na branch `feat/ecosystem-consumer` (Dry Run → Warm Run → Build)
+**Arquivos:** `release/zip_check.sh`, repos `SAGA-Cache`/`SAGA-Releases-Test` (init), variável `TELEGRAM_CHAT_ID_TEST`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| `zip_check.sh` pula tamanho/banner no Dry Run | O Dry Run agora chega ao empacotamento (upload de ccache/checkpoint ficaram downstream), e o placeholder de ~50 bytes do `write_dry_run_image` era barrado pelo mínimo de 5 MiB do T16 — mas o zip de Dry Run nunca é publicado | Quando `DRY_RUN=true`: valida só estrutura (integro, `anykernel.sh`, imagem presente); builds reais mantêm o check completo. Achado no Dry Run da migração (run 48797531260) |
+| Init dos repos privados `SAGA-Cache` e `SAGA-Releases-Test` | GitHub recusa criar a primeira release em repo sem commits ("Repository is empty", HTTP 422) — o upload de ccache do Dry Run #1 falhou nisso | README de 1 commit via API `PUT /contents` em cada repo |
+| Variável de repo `TELEGRAM_CHAT_ID_TEST` | Posts de ensaio vão ao grupo privado SAGA-TESTs (briefing D7); canal público só com confirmação explícita | Passo one-off no lint (revertido no commit seguinte) leu `getUpdates`, casou o grupo pelo título e gravou a variável — o id nunca apareceu em log (repo público) |
+
+**Resultados dos testes (2026-12-11):** Dry Run com `pin_source=candidate` 4/4 variantes ✅ (clone do EcoSystem, pins, ccache no SAGA-Cache, checkpoint OK). Warm Run: VANILLA ✅, RESUKISU ✅ na segunda tentativa (1 runner caiu — intermitência do GitHub), SUKISU ✅. KSUNEXT: `good` morto upstream (pershoot reescreveu a branch) — build com candidato em andamento para promover. Sem nenhum erro causado pela migração em si.
+
+---
+
+## M22 — Fase 2 do briefing: motor consome o repo privado SAGA-EcoSystem
+**Arquivos:** `.github/actions/fetch-ecosystem/action.yml` (novo), `.github/workflows/build.yml`, `.github/workflows/pin-scout.yml`, `.github/workflows/lint.yml`, `build.sh`, `arsenal.sh`, `functions.sh`, `setup/00_paths.sh`, `setup/03_clang.sh`, `kernel/checkpoint/{engine,scout,manifest_io,pins_doc,scout_precheck,patch_issue}.sh`, `kernel/android14-6.1-lts/ksu/*/*.sh`, `release/{anykernel.sh,changelog.py,telegram/{telegram,channel_post,failure_alert}.sh}`, `docs/{ARQUITETURA,PIN-SCOUT}.md`, `.gitignore`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| Action **fetch-ecosystem** (clone autenticado do repo privado) | Addons, core, config, branding, ksu e manifest de pins agora moram no `Andrews571/SAGA-EcoSystem` (privado) — o motor precisa clonar por job | `git -c http.<url>.extraheader=...` com o token num header de UMA invocation — nunca na URL nem no `.git/config`; clone `--depth=1` para `ecosystem/` (gitignored) |
+| `SAGA_PATCH_DIR` = EcoSystem, `SAGA_MOTOR_DIR` = motor | Os pontos de consumo de conteúdo (addons/ksu/branding/config/manifest) passam a ler do clone; o código do motor (functions, checkpoint, release, setup) fica onde está | `build.sh`/`arsenal.sh` bootstram ambos; fallback a `ROOT_DIR` quando `ECOSYSTEM_DIR` não existe (runs locais de um checkout completo continuam) |
+| Scripts ksu sourceiam `ksu_fetch.sh` do `SAGA_MOTOR_DIR` | Eles moram no EcoSystem mas o checkpoint (motor) fornece o helper — o source não pode cruzar o `SAGA_PATCH_DIR` | `source "${SAGA_MOTOR_DIR:?...}/kernel/checkpoint/ksu_fetch.sh"` nos 3 |
+| **Escrita de pins vai ao EcoSystem** | `manifest.json` + `PINS.md` são dados do EcoSystem | `manifest_io.sh`: push com header por invocation para `ECOSYSTEM_REPO` (default `Andrews571/SAGA-EcoSystem`), git opera no clone; `pins_doc.sh` gera o `PINS.md` lá, lendo components.sh do motor |
+| Jobs com passo **Fetch EcoSystem** | prepare-matrix (valida versão/addons), Start-Build (build inteiro), notify-channel (caption lê addon.meta), pin-scout (precheck + addon-watch), lint (validate de addon.meta), changelog (diff de pins — clone com histórico) | Passo novo + env `ECOSYSTEM_DIR`/`SAGA_PATCH_DIR` onde o script não deriva sozinho |
+| `changelog.py`: diff de pins pelo `built_at` no EcoSystem | O `commit` gravado no saga-release.json é SHA do MOTOR; os pins mudam no ECOSYSTEM — comparar SHAs entre repos é sem sentido | `git rev-list --before=<built_at>` no clone do EcoSystem + compara os `good` com o atual |
+
+O conteúdo `kernel/` do motor (exceto `checkpoint/`) fica no lugar até o **corte final** (Fase 7 do briefing) — as branches de teste ainda se baseiam nele, e o EcoSystem precisa passar por Dry Run/Warm Run antes.
+
+---
+
 ## M21 — fonte `upgrade-193`, sem `ramabondanp`, Greenforce e ZeroMount como padrão
 **Arquivos:** `.github/workflows/build.yml`, `functions.sh`, `README.md`, `docs/CHANGELOG-MANUTENCAO.md`
 

@@ -7,13 +7,13 @@
 TELEGRAM_API_TIMEOUT="${TELEGRAM_API_TIMEOUT:-60}"
 TELEGRAM_MAX_RETRIES="${TELEGRAM_MAX_RETRIES:-3}"
 TELEGRAM_MAX_FILE_BYTES=$((50 * 1024 * 1024))
-CAPTION_BUILDER="${SAGA_PATCH_DIR}/release/telegram/caption.py"
+CAPTION_BUILDER="${SAGA_MOTOR_DIR:?SAGA_MOTOR_DIR must be set}/release/telegram/caption.py"
 
 # Source non-sensitive Telegram config (chat ID, thread IDs, channel ID)
 # shellcheck source=release/telegram/config.sh
-source "${SAGA_PATCH_DIR}/release/telegram/config.sh"
+source "${SAGA_MOTOR_DIR}/release/telegram/config.sh"
 # shellcheck source=release/telegram/common.sh
-source "${SAGA_PATCH_DIR}/release/telegram/common.sh"
+source "${SAGA_MOTOR_DIR}/release/telegram/common.sh"
 
 # ------------------------------------------------------
 # Guard clauses
@@ -118,6 +118,10 @@ fi
 CAPTION_GROUP_FILE="/tmp/telegram_caption_group.txt"
 CAPTION_CHANNEL_FILE="/tmp/telegram_caption_channel.txt"
 
+# Addons moram no clone do EcoSystem (SAGA_PATCH_DIR) — o caption.py lê as
+# versões deles dali via SAGA_ADDONS_DIR (default relativo ao CWD não basta
+# mais, o CWD é o workspace do motor).
+SAGA_ADDONS_DIR="${SAGA_PATCH_DIR:?SAGA_PATCH_DIR must be set}/kernel/addons" \
 LINUX_VER="$LINUX_VER" \
 BUILD_SYSTEM_DISPLAY="$BUILD_SYSTEM_DISPLAY" \
 COMPILER_STRING="${COMPILER_STRING:-N/A}" \
@@ -137,6 +141,47 @@ python3 "$CAPTION_BUILDER" "$CAPTION_GROUP_FILE" "$CAPTION_CHANNEL_FILE" \
 
 CAPTION="$(cat "$CAPTION_GROUP_FILE")"
 rm -f "$CAPTION_GROUP_FILE" "$CAPTION_CHANNEL_FILE"
+
+# ------------------------------------------------------
+# Rehearsal mode (briefing D7): while TELEGRAM_CHAT_ID_TEST is set, the
+# per-variant zips go to the private test group as a plain message (no
+# topic thread — the test group has no topics). The public group/channel
+# receive nothing until the variable is unset. Runs AFTER the caption is
+# built above — that was the order bug in the first rehearsal
+# (CAPTION: unbound variable, run 48863904033).
+# ------------------------------------------------------
+if [ -n "${TELEGRAM_CHAT_ID_TEST:-}" ]; then
+    log "🧪 Rehearsal mode: sending ${ZIP_NAME} to the private test group"
+    GROUP_MESSAGE_ID=""
+    if telegram_api_call "sendDocument" /tmp/telegram_response.json "Telegram test group send" \
+            -F "chat_id=${TELEGRAM_CHAT_ID_TEST}" \
+            -F "parse_mode=MarkdownV2" \
+            -F "document=@${ZIP_PATH};filename=${ZIP_NAME}" \
+            -F "caption=${CAPTION}"; then
+        GROUP_MESSAGE_ID=$(echo "$TG_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['result']['message_id'])" 2>/dev/null || echo "")
+        log "Test group sent ✅ (message_id=${GROUP_MESSAGE_ID})"
+    fi
+    # Save the variant link so the unified channel post (notify-channel,
+    # also in rehearsal mode) can aggregate all variants of this run.
+    # Message links in a private supergroup use the same t.me/c/... shape
+    # as the production discussion group — usable by whoever is in the group.
+    if [ "$RUN_MODE_UPPER" = "RELEASE" ] && [ -n "$GROUP_MESSAGE_ID" ]; then
+        VARIANT_KEY="${KERNEL_VARIANT}"
+        if [ "${SUSFS_ENABLED:-false}" = "true" ] && [ "$KERNEL_VARIANT" != "VANILLA" ]; then
+            VARIANT_KEY="${KERNEL_VARIANT}_SUSFS"
+        fi
+        CI_GROUP_INTERNAL_ID="${TELEGRAM_CHAT_ID_TEST#-100}"
+        GROUP_MSG_LINK="https://t.me/c/${CI_GROUP_INTERNAL_ID}/${GROUP_MESSAGE_ID}"
+        LINKS_DIR="${GITHUB_WORKSPACE}/variant-links"
+        mkdir -p "$LINKS_DIR"
+        ZIP_SIZE_BYTES="$(stat -c%s "${ZIP_PATH:-/nonexistent}" 2>/dev/null || echo 0)"
+        ZIP_SHA256="$(sha256sum "${ZIP_PATH:-/nonexistent}" 2>/dev/null | cut -d' ' -f1)"
+        echo "{\"variant\":\"${VARIANT_KEY}\",\"link\":\"${GROUP_MSG_LINK}\",\"linux_ver\":\"${LINUX_VER}\",\"kernel_version\":\"${KERNEL_VERSION}\",\"ksu_version\":\"${KERNEL_VARIANT_VERSION}\",\"bore_version\":\"${BORE_VERSION:-}\",\"adios_version\":\"${ADIOS_VERSION:-}\",\"build_system\":\"${BUILD_SYSTEM_DISPLAY:-}\",\"compiler\":\"${COMPILER_STRING:-}\",\"lto\":\"${LTO_MODE:-}\",\"zip_size\":${ZIP_SIZE_BYTES:-0},\"zip_sha256\":\"${ZIP_SHA256:-}\",\"build_seconds\":${BUILD_SECONDS:-0}}" > "${LINKS_DIR}/${VARIANT_KEY}.json"
+        log "Variant link saved (rehearsal) → ${LINKS_DIR}/${VARIANT_KEY}.json ✅"
+    fi
+    rm -f /tmp/telegram_response.json
+    return 0
+fi
 
 # ------------------------------------------------------
 # Send to group topic — capture message_id

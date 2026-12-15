@@ -41,6 +41,9 @@ main() {
   local text; text=$(build_text)
   if [ "${TG_DRY_RUN:-0}" = 1 ]; then printf '%s\n' "$text"; return 0; fi
 
+  # failure_alert.sh roda DO MOTOR: functions.sh e release/telegram/ são do
+  # próprio motor (o notify-failure job exporta SAGA_PATCH_DIR = workspace do
+  # motor — não o clone do EcoSystem; nada aqui lê addons/kernel).
   : "${SAGA_PATCH_DIR:=$PWD}"
   # shellcheck source=/dev/null
   source "${SAGA_PATCH_DIR}/functions.sh"

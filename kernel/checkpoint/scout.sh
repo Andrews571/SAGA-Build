@@ -38,10 +38,14 @@
 
 set -eo pipefail
 
+# Desde a divisão EcoSystem: manifest = clone do EcoSystem (SAGA_PATCH_DIR);
+# functions.sh e components.sh moram no motor (SAGA_MOTOR_DIR).
+SAGA_MOTOR_DIR="${SAGA_MOTOR_DIR:-$(cd "$(dirname "$0")/../../" && pwd)}"
+SAGA_PATCH_DIR="${SAGA_PATCH_DIR:-$ECOSYSTEM_DIR}"
 SAGA_PATCH_DIR="${SAGA_PATCH_DIR:-$GITHUB_WORKSPACE}"
-source "${SAGA_PATCH_DIR}/functions.sh"
+source "${SAGA_MOTOR_DIR}/functions.sh"
 # shellcheck source=/dev/null
-source "${SAGA_PATCH_DIR}/kernel/checkpoint/components.sh"
+source "${SAGA_MOTOR_DIR}/kernel/checkpoint/components.sh"
 
 [ -n "${KERNEL_VERSION:-}" ] || error "scout: KERNEL_VERSION not set"
 MANIFEST="${SAGA_PATCH_DIR}/kernel/$(resolve_android_version)-${KERNEL_VERSION}-lts/manifest.json"
@@ -86,11 +90,15 @@ resolve_component() {
         note="estável"
         ;;
     candidate)
-        if [ -n "$cand_sha" ]; then
+        # H1: o candidate gravado pode ter sido blisteado depois por um job
+        # paralelo (run com 4 variantes escreve o manifest em corrida). Um
+        # ref known-bad nunca vai linkar — ignorá-lo e cair no estável.
+        if [ -n "$cand_sha" ] && ! echo "$bad_list" | jq --arg sha "$cand_sha" 'any(. == $sha)' | grep -q true; then
             ref="$cand_sha"; pintest="true"
             label=$(jq -r ".${key}.candidate.tag // \"\"" "$MANIFEST")
             note="🧪 candidato pendente de boot"
         else
+            [ -n "$cand_sha" ] && warn "${key}: candidato ${cand_sha:0:12} está na lista de ruins — ignorado"
             [ -n "$good" ] || error "scout: sem candidato pendente nem pin estável pra ${key}."
             ref="$good"
             note="sem candidato pendente — usando o estável"

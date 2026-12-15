@@ -53,7 +53,14 @@ else
     git config --global http.connectTimeout 30
     git config --global http.lowSpeedLimit 500
     git config --global http.lowSpeedTime 60
-    retry 5 run_quiet git clone -q --depth=1 \
+    # Kernel repo may go private (briefing F3): authenticate via a one-shot
+    # HTTP extraheader when PERSONAL_TOKEN is set — never a token in the URL.
+    # On a public repo the header is simply ignored by GitHub.
+    CLONE_GIT_ARGS=()
+    if [ -n "${PERSONAL_TOKEN:-}" ]; then
+        CLONE_GIT_ARGS=(-c "http.https://github.com/.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$PERSONAL_TOKEN" | base64)")
+    fi
+    retry 5 run_quiet git "${CLONE_GIT_ARGS[@]}" clone -q --depth=1 \
         -b "$KERNEL_BRANCH" \
         "$KERNEL_REPO_URL" \
         "${KERNEL_DIR}/common" || error "Failed to clone kernel! (see output above)"

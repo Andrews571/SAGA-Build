@@ -34,18 +34,42 @@ MAKE_ARGS=(
 # Ensure LTO cache dir exists on RAM disk
 mkdir -p "$LTO_CACHE_DIR"
 
-# ThinLTO: wrap ld.lld to redirect cache to RAM disk
+# LTO link wrapper (ld.lld). Two knobs:
+#  - THIN: thinlto cache on RAM disk + parallel thin-lto link jobs (nproc/2)
+#  - FULL: cap the full-LTO codegen thread pool (--lto-jobs=2). The full-LTO
+#    link loads the whole kernel's IR into RAM per codegen thread — with
+#    Greenforce+KSU forks it exceeds the hosted runner's 15 GB and kills the
+#    runner ("lost communication"). 2 jobs keeps the same FULL optimization,
+#    only slower; cache-hot builds are unaffected in wall time (the link is
+#    never cached anyway, and at the memory ceiling serialized codegen is
+#    faster than thrashing workers).
+LDFULL_JOBS="${LDFULL_JOBS:-2}"
+LD_WRAPPER="${KERNEL_SRC}/ld-wrapper"
 if [ "${LTO_MODE}" = "THIN" ]; then
-    LD_WRAPPER="${KERNEL_SRC}/ld-wrapper"
     cat > "$LD_WRAPPER" << 'WRAPPER_EOF'
 #!/usr/bin/env bash
 exec ld.lld "$@" \
     --thinlto-cache-dir=/dev/shm/ldcache \
     --thinlto-jobs="${THINLTO_JOBS:-$(( $(nproc --all) / 2 ))}"
 WRAPPER_EOF
+elif [ "${LTO_MODE}" = "FULL" ]; then
+    # --thinlto-jobs é o knob de paralelismo de codegen do ld.lld para
+    # qualquer modo LTO (full incluído); --lto-jobs não existe.
+    # Apenas LD, não HOSTLD: o probe de linker do kconfig roda o wrapper
+    # sem argumentos e rejeita qualquer saída estranha.
+    cat > "$LD_WRAPPER" << WRAPPER_EOF
+#!/usr/bin/env bash
+exec ld.lld "\$@" --thinlto-jobs=${LDFULL_JOBS}
+WRAPPER_EOF
+fi
+if [ -f "$LD_WRAPPER" ]; then
     chmod +x "$LD_WRAPPER"
-    MAKE_ARGS+=(LD="$LD_WRAPPER" HOSTLD="$LD_WRAPPER")
-    log "ThinLTO ld-wrapper enabled (cache: /dev/shm/ldcache) ✅"
+    MAKE_ARGS+=(LD="$LD_WRAPPER")
+    if [ "${LTO_MODE}" = "THIN" ]; then
+        log "ThinLTO ld-wrapper enabled (cache: /dev/shm/ldcache) ✅"
+    else
+        log "FullLTO ld-wrapper enabled (--thinlto-jobs=${LDFULL_JOBS}) ✅"
+    fi
 fi
 
 # Defconfig + patches

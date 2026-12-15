@@ -77,7 +77,7 @@ The full list with origin, license and upstream tracking is in **[docs/ADDONS-LI
 |---|---|
 | **Run Mode** | `Dry Run` (no compile, validates the flow) · `Warm Run` (compiles only to warm the ccache/LTO caches; the Pin Scout uses it to test new pins) · `Build` (real build, posts to the test thread) · `Release` (real build + publish to SAGA-Releases and the Telegram release thread) |
 | **Build System** | `Make - AOSP` / `Neutron` / `WeebX` / `Zyc` / `Greenforce` |
-| **Kernel Version / Source** | `6.1` · `live` / `live-staging` / `mirror` / `upgrade-193` |
+| **Kernel Version / Source** | `6.1` · `live` / `live-staging` / `upgrade-193` |
 | **Variants** | `Vanilla`, `ReSukiSU`, `SukiSU-Ultra`, `KernelSU-Next` (toggle each), `SuSFS` enable/disable |
 | **Addon Profile** | `Default_Addons` or `CC_Addons` (decides the release channel) |
 | **Extras** | Mountless engine, tick rate, LTO mode, addon toggles, changelog text, `Update Arsenal` |

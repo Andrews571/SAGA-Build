@@ -95,4 +95,7 @@ runs:
       # composite action's steps.
       env:
         KERNEL_SOURCE: ${{ inputs.kernel-source }}
+        # For the kernel-source clone's auth header (download/make.sh) —
+        # the kernel repo may be private (briefing F3).
+        PERSONAL_TOKEN: ${{ inputs.gh-token }}
       run: bash arsenal.sh

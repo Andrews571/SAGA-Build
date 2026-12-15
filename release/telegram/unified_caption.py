@@ -145,7 +145,8 @@ def build_features_block(env, addons_root):
 
 
 # ---------------------------------------------------------------------------
-# Bloco "Reports" (expansivel): tempo, data, commit, run e zips (tamanho + sha256)
+# Bloco "Reports" (expansivel): tempo, data e zips (tamanho + sha256). Commit/run
+# não aparecem mais (briefing 5.2).
 # ---------------------------------------------------------------------------
 def fmt_duration(seconds):
     seconds = int(seconds or 0)
@@ -159,10 +160,6 @@ def fmt_duration(seconds):
 def build_reports_block(env, links):
     """Blockquote EXPANSIVEL com os relatorios da build, ou '' se nao houver dados."""
     reports = _load_json_env(env, "VARIANT_REPORTS_JSON")
-    base = f"{env.get('GITHUB_SERVER_URL', '')}/{env.get('GITHUB_REPOSITORY', '')}"
-    sha = env.get("GITHUB_SHA", "").strip()
-    run_id = env.get("GITHUB_RUN_ID", "").strip()
-    run_no = env.get("GITHUB_RUN_NUMBER", "").strip()
 
     rows = ["📊 *Reports*"]
     secs = max([int(r.get("seconds") or 0) for r in reports.values()] or [0])
@@ -170,11 +167,8 @@ def build_reports_block(env, links):
     if duration:
         rows.append(f"Built in: {esc(duration)}")
     rows.append(f"Date: {esc(datetime.now(timezone.utc).strftime('%d %b %Y'))} UTC")
-    if sha:
-        rows.append(f"Commit: [{esc(sha[:7])}]({legacy.mdv2_escape_url(f'{base}/commit/{sha}')})")
-    if run_id:
-        run_label = f"\\#{esc(run_no)}" if run_no else esc(run_id)
-        rows.append(f"Run: [{run_label}]({legacy.mdv2_escape_url(f'{base}/actions/runs/{run_id}')})")
+    # Briefing 5.2/D7: sem hash de commit e sem link de commit/run no post
+    # público — rastreabilidade fica no BUILD-INFO.md do release privado.
     rows.append(f"Profile: {'CC Addons' if is_cc(env) else 'Default Addons'}")
 
     zips = []
@@ -233,18 +227,6 @@ def build_sections(env, links, features_block, reports_block="", footer_links=Tr
 
     if reports_block:
         sections.append(reports_block)
-
-    # Commits/Workflows links: only in the short (photo caption) version; in the full
-    # post the same info lives inside the Reports block.
-    if footer_links:
-        base = f"{env.get('GITHUB_SERVER_URL', '')}/{env.get('GITHUB_REPOSITORY', '')}"
-        commits_url = f"{base}/commits/main/"
-        run_url = f"{base}/actions/runs/{env.get('GITHUB_RUN_ID', '')}"
-        sections.append(
-            "[Commits]({}) \\| [Workflows]({})".format(
-                legacy.mdv2_escape_url(commits_url), legacy.mdv2_escape_url(run_url)
-            )
-        )
 
     group_url = legacy.mdv2_escape_url("https://t.me/sagakernel")
     sections.append(f"Found a bug? Let's discuss it in [SAGA CHAT]({group_url})")

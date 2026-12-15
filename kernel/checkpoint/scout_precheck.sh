@@ -22,7 +22,8 @@
 # MANTER EM SINTONIA com o scout.sh (modo SCOUT / resolve_component). Os
 # componentes vistos aqui são os das variantes SUSFS que o pin-scout.yml dispara.
 #
-# Env in : KERNEL_VERSION (padrão 6.1)   SAGA_PATCH_DIR (padrão: raiz do repo)
+# Env in : KERNEL_VERSION (padrão 6.1)   SAGA_PATCH_DIR (padrão: raiz do repo;
+# aponte para o clone do EcoSystem — é onde o manifest mora)
 #          FORCE=true  -> pula a checagem, needs_build=true sempre
 
 set -uo pipefail

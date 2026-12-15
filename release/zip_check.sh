@@ -33,6 +33,16 @@ check_zip() {
   done
   [ -n "$img" ] || { zc_fail "no kernel image in the zip (Image, Image.gz, Image.gz-dtb, Image-dtb)"; return 1; }
 
+  # Size and banner checks exist to stop a BROKEN RELEASE from shipping (T16).
+  # A Dry Run zip is never published — build.yml skips Publish/Notify and the
+  # artifact stays internal — and its Image is a ~50-byte placeholder written
+  # by write_dry_run_image(), so those two checks are skipped by design.
+  if [ "${DRY_RUN:-false}" = "true" ]; then
+    echo "🧪 ZIP check (dry run mode): integrity/anykernel/image-presence only — size and banner skipped (placeholder image)"
+    [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "- 🧪 ZIP check (dry run): structure only, size/banner skipped" >> "$GITHUB_STEP_SUMMARY"
+    return 0
+  fi
+
   # uncompressed size of the image entry (field 4 of 'unzip -Z -l' = size in bytes)
   size_b=$(awk -v n="$img" '$NF==n || $NF=="./"n {print $4; exit}' <<<"$listing")
   if [ -n "$size_b" ] && [ "$size_b" -lt $(( ZIP_MIN_IMAGE_MB * 1024 * 1024 )) ]; then

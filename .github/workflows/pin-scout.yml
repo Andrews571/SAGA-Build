@@ -17,6 +17,8 @@ name: "🔭 Pin Scout (upstream candidate check)"
 # Detalhes: docs/PIN-SCOUT.md.
 
 on:
+  # Reativado (briefing: pausa do Pin Scout valia só durante as Fases 2-4 da
+  # migração EcoSystem — testes M23/M24 verdes e Fase 7 concluída).
   schedule:
     # Every 6 hours. Adjust freely — this only costs runner minutes when
     # upstream actually has something new to test (scout.sh no-ops back
@@ -49,6 +51,13 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # EcoSystem — o scout_precheck.sh lê o manifest de pins de lá.
+      - name: "Fetch EcoSystem"
+        uses: ./.github/actions/fetch-ecosystem
+        with:
+          gh-token: ${{ secrets.PERSONAL_TOKEN }}
+          ref: main
+
       # Cheap check (git ls-remote, no build): is there any upstream commit that
       # scout.sh would turn into a candidate? If not, skip the 3-variant Warm Run.
       # Fail-open: if the check itself breaks, the Warm Run is dispatched anyway.
@@ -57,6 +66,7 @@ jobs:
         env:
           KERNEL_VERSION: ${{ inputs.kernel_version || '6.1' }}
           FORCE: ${{ inputs.force || 'false' }}
+          SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
         run: bash "$GITHUB_WORKSPACE/kernel/checkpoint/scout_precheck.sh"
 
       - name: "Trigger build.yml (Warm Run, test_candidates=true)"
@@ -74,18 +84,24 @@ jobs:
           # build real (H1). Warm Run continua: o scout só GRAVA
           # candidato; a promoção a estável continua exigindo o build
           # completo com pin_source=candidate (engine.sh).
-          REF_DEFAULTS=$(python3 - <<'PY'
-          import re
-          src = open('.github/workflows/build.yml', encoding='utf-8').read()
-          def default_of(inp):
-              m = re.search(r'\n(\s+)' + re.escape(inp) + r':\s*\n(?:\1\s+#.*\n)*(?:\1\s+\w+:\s*.*\n)*?\1\s+default:\s*"?([^"\n#]+)"?', src)
-              return m.group(2).strip() if m else ''
-          for k in ('build_system', 'kernel_source', 'addon_profile', 'lto_mode', 'tick_rate'):
-              print(f'{k}={default_of(k)}')
-          PY
-          )
+          # Defaults lidos do próprio YAML com awk (sem heredoc Python:
+          # heredocs indentados dentro do run: | quebravam no runner,
+          # "line 20: -: command not found", exit 127).
+          REF_DEFAULTS=$(awk '
+            function flush() { if (cur != "" && $0 ~ "^[ ]+" cur ":") want = 1 }
+            BEGIN { want = 0; cur = "" }
+            /^[ ]+[a-z_]+:$/ { cur = substr($1, 1, length($1)-1); want = (cur in KEYS) }
+            /^[ ]+default:/ && want {
+              sub(/^[ ]+default:[ ]*/, ""); sub(/[ ]+#.*$/, "")
+              # Aspas preservadas: eval precisa de "Make - Greenforce"
+              # citado, senão executa "-" como comando (exit 127).
+              if ($0 !~ /^".*"$/) $0 = "\"" $0 "\""
+              print cur "=" $0; want = 0
+            }
+            BEGIN { split("build_system kernel_source addon_profile lto_mode tick_rate", tmp, " "); for (i in tmp) KEYS[tmp[i]] = 1 }
+          ' .github/workflows/build.yml)
           eval "$REF_DEFAULTS"
-          echo "Reference config: build_system=${build_system:-Make - Greenforce} kernel_source=${kernel_source:-live} addon_profile=${addon_profile:-Malachite_Addons} lto=${lto_mode:-FULL} tick=${tick_rate:-500}"
+          echo "Reference config: build_system=${build_system:-Make - Greenforce} kernel_source=${kernel_source:-live} addon_profile=${addon_profile:-Malachite_Addons} lto=${lto_mode:-THIN} tick=${tick_rate:-500}"
 
           gh workflow run build.yml \
             --repo "${{ github.repository }}" \
@@ -98,7 +114,7 @@ jobs:
             -f vanilla=false \
             -f susfs="enable" \
             -f addon_profile="${addon_profile:-Malachite_Addons}" \
-            -f lto_mode="${lto_mode:-FULL}" \
+            -f lto_mode="${lto_mode:-THIN}" \
             -f tick_rate="${tick_rate:-500}" \
             -f run_mode="Warm Run" \
             -f test_candidates=true \
@@ -119,8 +135,16 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # EcoSystem — os addon.meta (kernel/addons) moram lá agora.
+      - name: "Fetch EcoSystem"
+        uses: ./.github/actions/fetch-ecosystem
+        with:
+          gh-token: ${{ secrets.PERSONAL_TOKEN }}
+          ref: main
+
       - name: "Compare upstreams with addon.meta"
         env:
           GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
         run: bash "$GITHUB_WORKSPACE/kernel/checkpoint/addon_watch.sh" check --report
