@@ -90,11 +90,15 @@ resolve_component() {
         note="estável"
         ;;
     candidate)
-        if [ -n "$cand_sha" ]; then
+        # H1: o candidate gravado pode ter sido blisteado depois por um job
+        # paralelo (run com 4 variantes escreve o manifest em corrida). Um
+        # ref known-bad nunca vai linkar — ignorá-lo e cair no estável.
+        if [ -n "$cand_sha" ] && ! echo "$bad_list" | jq --arg sha "$cand_sha" 'any(. == $sha)' | grep -q true; then
             ref="$cand_sha"; pintest="true"
             label=$(jq -r ".${key}.candidate.tag // \"\"" "$MANIFEST")
             note="🧪 candidato pendente de boot"
         else
+            [ -n "$cand_sha" ] && warn "${key}: candidato ${cand_sha:0:12} está na lista de ruins — ignorado"
             [ -n "$good" ] || error "scout: sem candidato pendente nem pin estável pra ${key}."
             ref="$good"
             note="sem candidato pendente — usando o estável"
