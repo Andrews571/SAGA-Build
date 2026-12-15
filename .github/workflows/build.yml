@@ -356,6 +356,14 @@ jobs:
     strategy:
       matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix) }}
       fail-fast: false
+      # VANILLA (o controle) morreu de OOM 3x seguidas em runs com as 4
+      # variantes — mas passou 2x quando rodou só com as KSU (49406782456:
+      # KSUNEXT+SUKISU ✅ 15 min, VANILLA ❌) e sozinho em 20 min
+      # (49439761397 ✅). Runner com 15 GB no limite do FULL LTO: com 4
+      # jobs simultâneos, a fatia que sobra pras compilações de fundo
+      # (arquivos em comum) é menor e o link estoura. 3 por vez mantém o
+      # total rápido (cache quente: ~15 min/variante) com folga.
+      max-parallel: 3
 
     env:
       PERSONAL_TOKEN:              ${{ secrets.PERSONAL_TOKEN }}
