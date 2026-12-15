@@ -490,6 +490,32 @@ jobs:
           esac
           bash kernel/checkpoint/engine.sh "$OUTCOME" $COMPONENTS
 
+      # Super-print da build (sucesso ou falha) pro release build-logs do
+      # SAGA-Cache: inputs, refs de pins, ccache, evidência + tail do log.
+      # Nunca bloqueia o job. Detalhes: build/report.sh
+      - name: "Build Report (private SAGA-Cache)"
+        if: always() && env.IS_MAKE == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
+          MX_LABEL: ${{ matrix.kernel_variant }}${{ matrix.susfs && '+SUSFS' || '' }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          COOKING_LOG: ${{ runner.temp }}/cooking.log
+          SAGA_PATCH_DIR: ${{ github.workspace }}/ecosystem
+          PIN_KEYS: ${{ matrix.kernel_variant == 'RESUKISU' && (matrix.susfs && 'resukisu susfs_resukisu' || 'resukisu') || matrix.kernel_variant == 'SUKISU' && (matrix.susfs && 'sukisu_builtin susfs_sukisu' || 'sukisu') || matrix.kernel_variant == 'KSUNEXT' && (matrix.susfs && 'ksunext_susfs_fork susfs_ksunext' || 'ksunext') || '' }}
+        run: bash build/report.sh
+
+      - name: "Upload Report (private SAGA-Cache)"
+        if: always() && env.IS_MAKE == 'true' && env.REPORT_PATH != ''
+        continue-on-error: true
+        run: |
+          gh release view build-logs --repo Andrews571/SAGA-Cache > /dev/null 2>&1 || \
+            gh release create build-logs --repo Andrews571/SAGA-Cache \
+              --title "Build Logs" --notes "Failure logs from SAGA builds (auto)" --prerelease || true
+          gh release upload build-logs "$REPORT_PATH#${MX_LABEL}-run${GITHUB_RUN_ID}.md" \
+            --repo Andrews571/SAGA-Cache --clobber || echo "report upload failed (non-blocking)"
+          echo "Report salvo em SAGA-Cache > releases > build-logs (privado)"
+
       # Fase 5 do briefing: o cooking.log contém trechos do código-fonte do
       # kernel/addons — em vez de vazar só no log público do Actions, uma
       # cópia vai para o release "build-logs" do SAGA-Cache (privado), onde
