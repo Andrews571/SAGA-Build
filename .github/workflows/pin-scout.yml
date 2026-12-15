@@ -101,7 +101,7 @@ jobs:
             BEGIN { split("build_system kernel_source addon_profile lto_mode tick_rate", tmp, " "); for (i in tmp) KEYS[tmp[i]] = 1 }
           ' .github/workflows/build.yml)
           eval "$REF_DEFAULTS"
-          echo "Reference config: build_system=${build_system:-Make - Greenforce} kernel_source=${kernel_source:-live} addon_profile=${addon_profile:-Malachite_Addons} lto=${lto_mode:-FULL} tick=${tick_rate:-500}"
+          echo "Reference config: build_system=${build_system:-Make - Greenforce} kernel_source=${kernel_source:-live} addon_profile=${addon_profile:-Malachite_Addons} lto=${lto_mode:-THIN} tick=${tick_rate:-500}"
 
           gh workflow run build.yml \
             --repo "${{ github.repository }}" \
@@ -114,7 +114,7 @@ jobs:
             -f vanilla=false \
             -f susfs="enable" \
             -f addon_profile="${addon_profile:-Malachite_Addons}" \
-            -f lto_mode="${lto_mode:-FULL}" \
+            -f lto_mode="${lto_mode:-THIN}" \
             -f tick_rate="${tick_rate:-500}" \
             -f run_mode="Warm Run" \
             -f test_candidates=true \

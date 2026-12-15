@@ -98,7 +98,11 @@ on:
       lto_mode:
         description: "LTO"
         type: choice
-        default: "FULL"
+        # THIN é o default desde o H2 (15/12): FULL LTO nas variantes KSU
+        # virou loteria no runner de 15 GB (2/6 hoje, "runner lost" no
+        # link) e o usuário escolheu THIN pra tudo, VANILLA incluso.
+        # FULL continua disponível à mão pro que vier a caber.
+        default: "THIN"
         options:
           - "NONE"
           - "THIN"
