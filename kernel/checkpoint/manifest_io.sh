@@ -32,7 +32,9 @@ manifest_git_setup() {
     GIT_AUTH_ARGS=(-c "http.https://github.com/.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "${PERSONAL_TOKEN:-}" | base64)")
 }
 
-# Aplica UM patch jq no manifest sobre a main mais recente e dá push.
+# Aplica UM patch jq no manifest sobre o topo mais recente da branch do
+# EcoSystem que o job clonou (ECOSYSTEM_REF; se não setada, a branch atual do
+# clone) e dá push de volta pra ela.
 # Args: <filtro jq> <mensagem de commit> [args extras do jq: --arg k v ...]
 apply_and_push() {
     local jq_patch="$1" commit_msg="$2"; shift 2
@@ -47,9 +49,16 @@ apply_and_push() {
     [ -n "${PERSONAL_TOKEN:-}" ] || error "manifest: PERSONAL_TOKEN not set — cannot push manifest update"
     [ -d "${SAGA_PATCH_DIR}/.git" ] || error "manifest: ${SAGA_PATCH_DIR} is not a git clone of the EcoSystem — cannot push manifest update"
 
+    local eco_branch="${ECOSYSTEM_REF:-}"
+    if [ -z "$eco_branch" ]; then
+        eco_branch="$(git -C "$SAGA_PATCH_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+        [ -n "$eco_branch" ] && [ "$eco_branch" != "HEAD" ] || eco_branch="main"
+    fi
+    echo "manifest: target EcoSystem branch = ${eco_branch}"
+
     cd "$SAGA_PATCH_DIR"
     while [ "$attempt" -le "$max_attempts" ]; do
-        run_quiet git "${GIT_AUTH_ARGS[@]}" fetch "$REMOTE" main
+        run_quiet git "${GIT_AUTH_ARGS[@]}" fetch "$REMOTE" "$eco_branch"
         # É preciso mover o HEAD local pro FETCH_HEAD antes de commitar — só o
         # fetch não move. Sem isso todo retry recommita sobre o mesmo pai velho
         # e um conflito real (push concorrente de outro job da matriz) falha
@@ -74,7 +83,7 @@ apply_and_push() {
         (
             git add "$MANIFEST_REL" docs/PINS.md 2>/dev/null || git add "$MANIFEST_REL"
             git commit -q -m "$commit_msg" 2>/dev/null || { echo "nothing to commit"; exit 0; }
-            git "${GIT_AUTH_ARGS[@]}" push "$REMOTE" "HEAD:main"
+            git "${GIT_AUTH_ARGS[@]}" push "$REMOTE" "HEAD:${eco_branch}"
         ) && { cd "$SAGA_MOTOR_DIR"; return 0; }
 
         warn "manifest: push conflict (attempt ${attempt}/${max_attempts}) — retrying..."

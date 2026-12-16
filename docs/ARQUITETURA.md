@@ -3,7 +3,7 @@
 Este repo **não tem código-fonte do kernel**: só os scripts e workflows que baixam o fonte, aplicam patches/addons, compilam e publicam.
 
 ## Divisão motor × EcoSystem
-O conteúdo de patches/addons/pins mora no repo **privado `Andrews571/SAGA-EcoSystem`** — o motor (este repo, público) clona-o a cada job (`ecosystem/`, via `.github/actions/fetch-ecosystem`, autenticação por header HTTP de uma única invocation do git, sem token na URL). `build.sh` separa `SAGA_MOTOR_DIR` (este repo: functions, checkpoint, release, setup) de `SAGA_PATCH_DIR` (o clone do EcoSystem: addons, core, config, branding, ksu, manifest de pins).
+O conteúdo de patches/addons/pins mora no repo **privado `Andrews571/SAGA-EcoSystem`** — o motor (este repo, público) clona-o a cada job (`ecosystem/`, via `.github/actions/fetch-ecosystem`, autenticação por header HTTP de uma única invocation do git, sem token na URL). A branch do EcoSystem clonada depende de onde o run foi disparado: build pela `main` (ou qualquer outra branch) clona a `main` do EcoSystem; build disparado pela branch `test-addons-profile-v2` do motor clona a `test-addons-profile-v2` do EcoSystem (env `ECOSYSTEM_REF`, definido no `build.yml` a partir de `github.ref_name`; usado também pelo clone do changelog e pelo `manifest_io.sh` no fetch/push dos pins). `build.sh` separa `SAGA_MOTOR_DIR` (este repo: functions, checkpoint, release, setup) de `SAGA_PATCH_DIR` (o clone do EcoSystem: addons, core, config, branding, ksu, manifest de pins).
 
 ## Fluxo de uma build (`build.yml`)
 1. **prepare-matrix**: monta a matriz de variantes (VANILLA, RESUKISU, SUKISU, KSUNEXT), a lista de addons e valida a versão do kernel e os addons.
