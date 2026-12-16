@@ -9,7 +9,7 @@ SAGA-Build é o **motor público** que builda kernels Android GKI customizados (
 | Repo | Visibilidade | Conteúdo |
 |---|---|---|
 | `Andrews571/SAGA-Build` (este) | público | workflows, `build/`, `release/`, `kernel/checkpoint/`, `setup/`, `docs/` |
-| `Andrews571/SAGA-EcoSystem` | **privado** | `kernel/addons/` (addons), `kernel/core/` (integração KSU/susfs), `kernel/config/` (defconfig), `kernel/android14-6.1-lts/manifest.json` (pins), `kernel/branding.sh`, `pgo-profiles/` |
+| `Andrews571/SAGA-EcoSystem` | **privado** | `kernel/addons/` (addons), `kernel/core/` (integração KSU/susfs), `kernel/config/` (defconfig), `kernel/android14-6.1-lts/manifest.json` (pins), `kernel/branding.sh`, `kernel/pgo-profiles/` |
 | `Andrews571/SAGA-Cache` | privado | release `cache` (ccache/LTO) e release `build-logs` (cooking.log de falhas) |
 | `Andrews571/SAGA-Releases` | público | zips finais + `saga-release.json` (OTA do SAGA App) |
 | `Andrews571/SAGA-Releases-Test` | privado | alvo de ensaios de release (via variable `RELEASES_REPO`) |
