@@ -508,6 +508,8 @@ jobs:
       - name: "Upload Report (private SAGA-Cache)"
         if: always() && env.IS_MAKE == 'true' && env.REPORT_PATH != ''
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.PERSONAL_TOKEN }}
         run: |
           gh release view build-logs --repo Andrews571/SAGA-Cache > /dev/null 2>&1 || \
             gh release create build-logs --repo Andrews571/SAGA-Cache \
