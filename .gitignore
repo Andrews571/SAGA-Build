@@ -20,3 +20,4 @@ ccache-wrappers/
 # Python cache
 __pycache__/
 *.pyc
+/vmlinux.profdata

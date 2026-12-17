@@ -5,6 +5,18 @@ Mais recente primeiro. Atualizado a cada patch aplicado. Plano completo: 30 tare
 
 ---
 
+## M25 — `mega_port_test` fundido ao preset `Malachite_Addons` (fim do preset separado)
+**Arquivos:** `.github/workflows/build.yml`, `setup/00_paths.sh`, `release/anykernel.sh`, `release/changelog.py`, `release/github/github_release.sh`, `release/telegram/{caption.py,failure_alert.sh,unified_caption.py}`, `docs/{MEGA-PORT-TEST,PESQUISA-OTIMIZACOES-DIMENSITY-7300,PGO}.md`
+
+| O quê | Por quê | Como |
+|---|---|---|
+| Preset `mega_port_test` removido; o `Malachite_Addons` inclui o addon `mega_port_test` | Os backports/fixes do addon foram usados por tempo suficiente para serem tratados como estáveis; fica um único preset (3 no total: Default, CC, Malachite) | `build.yml`: a opção saiu de `addon_profile`; no `elif Malachite_Addons` o `PROFILE_MEGA="mega_port_test,"` é fixo e o addon continua sendo o último da cadeia de código (depois de mglru/le9uo/kcompressd) |
+| Identidade do Malachite unificada | O Malachite deixa de ter duas identidades | Sem `+MPT` no zip, sem `Malachite-SAGA-MPT` no uname, sem canal `mpt`: zip `Malachite-Kernel-<ver>-<variante>-R<run>.zip`, uname `Malachite-SAGA`, canal `malachite` (`anykernel.sh`, `changelog.py`, `github_release.sh`, `caption.py`, `failure_alert.sh`, `unified_caption.py`) |
+| `-mcpu=cortex-a55` vale para o `Malachite_Addons` | Antes só no preset `mega_port_test` | `setup/00_paths.sh`: condição `ADDON_PROFILE=Malachite_Addons` |
+| Branch `test-addons-profile-v2` mergeada na `main` | Trazer PGO (`pgo_mode`/`pgo_profile`, addon `pgo`), docs `MEGA-PORT-TEST.md`, `PESQUISA-OTIMIZACOES-DIMENSITY-7300.md`, `PGO.md` e `ECOSYSTEM_REF` | Merge `--no-ff`; conflito em `docs/ARQUITETURA.md` resolvido mantendo a versão da `main` |
+
+Nota: a entrada M22 (fase 1 do preset `mega_port_test`) fica no histórico como registro do preset separado, superseded por esta.
+
 ## M24 — Modo ensaio de release (D6/D7) e ensaio completo verde
 **Arquivos:** `.github/workflows/build.yml`, `release/telegram/telegram.sh`, `release/telegram/channel_post.sh`, variáveis de repo `RELEASES_REPO` + `TELEGRAM_CHAT_ID_TEST`
 
@@ -337,3 +349,10 @@ O conteúdo `kernel/` do motor (exceto `checkpoint/`) fica no lugar até o **cor
 | T2 | `permissions: contents: read` em todos os workflows | O `GITHUB_TOKEN` tinha permissões padrão amplas | Bloco `permissions` no topo; `keep-alive` usa `{}` no topo e `actions: read` só no job `list-caches`. Pushes/releases já usavam PAT |
 
 **Verificação:** `git apply --check` em clone limpo, YAML válido, `actionlint` sem novos avisos (44 antes e depois, todos infos antigos de shellcheck), Dry Run do `build.yml` OK.
+
+## M22 — preset `mega_port_test` + addon `mega_port_test` (fase 1)
+- build.yml: nova opção `mega_port_test` (cadeia Malachite + addon, último na cadeia de código); branding `Malachite-SAGA-MPT`, zip `+MPT`, canal `mpt` (release/telegram/changelog ajustados).
+- Patch 0001: fixes de DELAY_DEQUEUE (throttle/__block_task, lag). Detalhes e limites em docs/MEGA-PORT-TEST.md.
+- Patch 0002: `synchronize_rcu()` wake-from-GP (backport 6.9/6.12, default ligado, toggle `rcutree.rcu_normal_wake_from_gp`). Triagem de TLB batching, binder alloc, rwsem, exec-promote, zs_free, pid, pipe e série MGLRU do Kairui: descartados/não portados (motivos em docs/MEGA-PORT-TEST.md).
+- Patch 0003: retry de page fault sob per-VMA lock após esperar I/O (Barry Song/Xiaomi), modo QEMU `-DFAULTIO`. `-mcpu=cortex-a55` só no preset mega_port_test (`setup/00_paths.sh`). Pesquisa em docs/PESQUISA-OTIMIZACOES-DIMENSITY-7300.md.
+

@@ -63,13 +63,27 @@ on:
           - "nomount"
           - "zeromount"
       addon_profile:
-        description: "Addon Profile (Malachite: EEVDF + BORE 7.0 + DELAY_DEQUEUE + MGLRU + PSI/rmap + ADIOS, zips named Malachite-Kernel, uname Malachite-SAGA | Default: BORE + ADIOS | CC: ADIOS-Clutch + CC Governor + BORE-WARP + Clutch-Signals)"
+        description: "Addon Profile (Malachite: EEVDF + BORE 7.0 + DELAY_DEQUEUE + MGLRU + PSI/rmap + ADIOS + addon mega_port_test (backports/fixes pos-6.1), zips named Malachite-Kernel, uname Malachite-SAGA | Default: BORE + ADIOS | CC: ADIOS-Clutch + CC Governor + BORE-WARP + Clutch-Signals)"
         type: choice
         default: "Malachite_Addons"
         options:
           - "Malachite_Addons"
           - "Default_Addons"
           - "CC_Addons"
+      pgo_mode:
+        description: "PGO/AutoFDO (addon pgo, ver docs/PGO.md). off = nada | generate = kernel INSTRUMENTADO p/ gravar perfil em /sys/kernel/debug/pgo/vmlinux.profraw (lento/grande, LTO forcado NONE, so p/ coletar) | use = otimiza com kernel/pgo-profiles/*.profraw | autofdo_use = otimiza com kernel/pgo-profiles/vmlinux.afdo | autofdo_collect = build normal com debug-info p/ amostragem perf"
+        type: choice
+        default: "off"
+        options:
+          - "off"
+          - "generate"
+          - "use"
+          - "autofdo_use"
+          - "autofdo_collect"
+      pgo_profile:
+        description: "pgo_mode=use: arquivo unico em kernel/pgo-profiles/ (ex: alt/p1-only.profdata). Vazio = funde tudo da pasta."
+        type: string
+        default: ""
       tick_rate:
         description: "Tick Rate (CONFIG_HZ)"
         type: choice
@@ -234,6 +248,7 @@ jobs:
           ADDON_KASUMI: ${{ inputs.kasumi && 'kasumi,' || '' }}
           ADDON_MOUNTLESS: ${{ inputs.mountless_engine != 'none' && format('{0},', inputs.mountless_engine) || '' }}
           ADDON_ZRAM_IR: ${{ inputs.zram_ir && 'zram-ir,' || '' }}
+          PGO_MODE_IN: ${{ inputs.pgo_mode }}
           GH_REF_NAME: ${{ github.ref_name }}
         run: |
           variants=()
@@ -252,19 +267,25 @@ jobs:
 
           # Fonte única da lista ADDONS (reusada por Start-Build e notify).
           # Ordem importa: bore-warp depois de bore; le9uo/kcompressd sempre
-          # ligados. Malachite usa eevdf-bore + mglru; CC usa bore-warp+cc.
+          # ligados. Malachite usa eevdf-bore + mglru + mega_port_test; CC usa bore-warp+cc.
           SCHED_ADDON="bore"
           PROFILE_MGLRU=""
+          PROFILE_MEGA=""
           if [ "${ADDON_PROFILE}" = "CC_Addons" ]; then
             PROFILE_ADDONS="bore-warp,clutch-signals,adios-clutch,cc-governor"
           elif [ "${ADDON_PROFILE}" = "Malachite_Addons" ]; then
             SCHED_ADDON="eevdf-bore"
             PROFILE_ADDONS="adios"
             PROFILE_MGLRU="mglru,"
+            # mega_port_test = the backport pack folded into Malachite, applied LAST in the
+            # kernel-code chain (after mglru/le9uo/kcompressd, whose files it also touches).
+            PROFILE_MEGA="mega_port_test,"
           else
             PROFILE_ADDONS="adios"
           fi
-          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}le9uo,kcompressd,${ADDON_ZRAM_IR}"
+          PROFILE_PGO=""
+          [ "${PGO_MODE_IN}" != "off" ] && PROFILE_PGO="pgo,"
+          ADDONS="bbrv3,bbg,${SCHED_ADDON},${PROFILE_ADDONS},ntsync,util-avg-fix,unicode-fix,pm-wakelock-blocker,${ADDON_REKERNEL}droidspaces,${ADDON_KASUMI}lz4zstd,lz4kd,${ADDON_MOUNTLESS}${PROFILE_MGLRU}le9uo,kcompressd,${PROFILE_MEGA}${ADDON_ZRAM_IR}${PROFILE_PGO}"
           echo "addons=${ADDONS}" >> $GITHUB_OUTPUT
           # "/" -> "-" so this is safe to use as a filesystem path component
           # (cache asset filenames) wherever ref_name is needed downstream.
@@ -346,12 +367,14 @@ jobs:
       BUILD_SYSTEM:                ${{ inputs.build_system }}
       ADDONS:                      ${{ needs.prepare-matrix.outputs.addons }}
       TICK_RATE:                   ${{ inputs.tick_rate }}
+      PGO_MODE:                    ${{ inputs.pgo_mode }}
+      PGO_PROFILE_FILE:            ${{ inputs.pgo_profile }}
       KERNEL_SOURCE:               ${{ inputs.kernel_source }}
       CCACHE_DIR:                  ${{ startsWith(inputs.build_system, 'Make') && format('{0}/.ccache', github.workspace) || '' }}
       CCACHE_MAXSIZE:              ${{ startsWith(inputs.build_system, 'Make') && '900M' || '' }}
       # Runner disk cleanup (setup/runner_prep.sh) — ajustável sem commit
       # via Settings > Variables: FREE_DISK_LEVEL = none|lean|full, DISK_NEED_GB
-      ADDON_PROFILE:               ${{ inputs.addon_profile }}
+      ADDON_PROFILE:               ${{ inputs.addon_profile }}   # Malachite_Addons => Malachite-Kernel-...
       FREE_DISK_LEVEL:             ${{ vars.FREE_DISK_LEVEL || 'lean' }}
       DISK_NEED_GB:                ${{ vars.DISK_NEED_GB || '30' }}
 
