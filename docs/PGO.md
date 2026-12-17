@@ -16,7 +16,7 @@ Fluxo:
    `echo 1 > /sys/kernel/debug/pgo/reset`; usar normalmente (apps do dia a dia, jogos, câmera, ligações, carga, idle);
    `cat /sys/kernel/debug/pgo/vmlinux.profraw > /sdcard/vmlinux.profraw`.
 3. Colocar os perfis em `kernel/pgo-profiles/`. Pode adicionar vários: o `vmlinux.profdata` que já está lá e todo `*.profraw[.gz]` novo são fundidos juntos (se só houver o `.profdata`, ele é usado direto, sem precisar de `llvm-profdata`).
-   Onde exatamente no CI: o build clona o EcoSystem **`main`** — arquivos só na `test-addons-profile-v2` são ignorados.
+   Onde exatamente no CI: build disparado pela branch `test-addons-profile-v2` do motor clona a branch `test-addons-profile-v2` do EcoSystem (tem o `vmlinux.profraw`); build pela `main` do motor clona a `main` do EcoSystem (tem o `vmlinux.profdata`). Coloque o perfil na branch que o build vai usar.
    Preferência: gerar o `.profdata` (indexado) fora do CI (`llvm-profdata merge --sparse -o vmlinux.profdata vmlinux.profraw`) e commitar só ele. A conversão de `.profraw` no CI funciona, mas depende de um `llvm-profdata` que leia o formato.
 4. Workflow com `pgo_mode=use`: usa o `vmlinux.profdata` (fundindo com os `.profraw[.gz]` que existirem) e compila com `-fprofile-use=<arquivo>`.
    `pgo_profile` (opcional) escolhe um único arquivo relativo a `kernel/pgo-profiles/`: `.profdata` vai direto; `.profraw[.gz]` é convertido/fundido antes. Vazio = usa tudo da pasta.

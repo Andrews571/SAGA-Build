@@ -14,6 +14,8 @@ SAGA-Build é o **motor público** que builda kernels Android GKI customizados (
 | `Andrews571/SAGA-Releases` | público | zips finais + `saga-release.json` (OTA do SAGA App) |
 | `Andrews571/SAGA-Releases-Test` | privado | alvo de ensaios de release (via variable `RELEASES_REPO`) |
 
+**Branch do EcoSystem por branch do motor:** run disparado pela branch `test-addons-profile-v2` do motor clona a branch `test-addons-profile-v2` do EcoSystem; qualquer outra branch (a `main`) clona a `main` do EcoSystem. A regra mora em `env.ECOSYSTEM_REF` no topo do `build.yml` (expressão sobre `github.ref_name`) e é consumida pelos `Fetch EcoSystem`, pelo clone do job changelog e pelo `kernel/checkpoint/manifest_io.sh` (fetch/push de pins na branch clonada).
+
 ## Fluxo do build (build.yml, workflow_dispatch)
 
 1. **Prepare Arsenal**: valida versão, monta a matrix de variantes (VANILLA, RESUKISU, SUKISU, KSUNEXT × susfs), valida addons contra o EcoSystem, restaura clang/kernel/AnyKernel3.

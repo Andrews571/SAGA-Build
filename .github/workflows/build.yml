@@ -163,6 +163,10 @@ on:
 
 env:
   DEBIAN_FRONTEND: noninteractive
+  # Branch do EcoSystem que o run clona: build disparado pela branch
+  # test-addons-profile-v2 usa a test-addons-profile-v2 do EcoSystem; qualquer
+  # outra branch (main, etc.) usa a main do EcoSystem.
+  ECOSYSTEM_REF: ${{ github.ref_name == 'test-addons-profile-v2' && 'test-addons-profile-v2' || 'main' }}
   # Fonte única de "é build Make?" — consultado via env.IS_MAKE nos `if:`
   # dos steps (job-level env não pode usar o contexto env).
   IS_MAKE: ${{ startsWith(inputs.build_system, 'Make') }}
@@ -218,7 +222,7 @@ jobs:
         uses: ./.github/actions/fetch-ecosystem
         with:
           gh-token: ${{ secrets.PERSONAL_TOKEN }}
-          ref: main
+          ref: ${{ env.ECOSYSTEM_REF }}
 
       # Falha em segundos se a versão escolhida não tem pasta de patches
       - name: "Validate Kernel Version"
@@ -303,7 +307,7 @@ jobs:
           done
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Addon(s) selected but no matching script found: ${missing[*]}"
-            echo "Expected ecosystem/kernel/addons/<name>/<name>.sh for each (private SAGA-EcoSystem repo, main). This usually means the folder name and the ADDONS token (build.yml) drifted apart — check ecosystem/kernel/addons/ against the 'Build Variant Matrix' step above."
+            echo "Expected ecosystem/kernel/addons/<name>/<name>.sh for each (private SAGA-EcoSystem repo, branch ${ECOSYSTEM_REF}). This usually means the folder name and the ADDONS token (build.yml) drifted apart — check ecosystem/kernel/addons/ against the 'Build Variant Matrix' step above."
             exit 1
           fi
           echo "✅ All addons OK: ${ST_SET_ADDONS}"
@@ -388,7 +392,7 @@ jobs:
         uses: ./.github/actions/fetch-ecosystem
         with:
           gh-token: ${{ secrets.PERSONAL_TOKEN }}
-          ref: main
+          ref: ${{ env.ECOSYSTEM_REF }}
 
       # Cleanup de disco em background + swap, com espera só se faltar espaço
       - name: "Free Disk Space"
@@ -615,7 +619,7 @@ jobs:
         run: |
           set -euo pipefail
           git -c http.https://github.com/.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$ECOSYSTEM_TOKEN" | base64)" \
-            clone --single-branch --branch main \
+            clone --single-branch --branch "$ECOSYSTEM_REF" \
             https://github.com/Andrews571/SAGA-EcoSystem.git "${{ github.workspace }}/ecosystem"
 
       - name: "Download Variant Links"
@@ -654,7 +658,7 @@ jobs:
         uses: ./.github/actions/fetch-ecosystem
         with:
           gh-token: ${{ secrets.PERSONAL_TOKEN }}
-          ref: main
+          ref: ${{ env.ECOSYSTEM_REF }}
 
       - name: "Download Variant Links"
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

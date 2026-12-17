@@ -108,7 +108,9 @@ def pin_entries(prev_built_at, manifest_rel, cwd=None, eco_dir=None):
     if not eco or not os.path.isdir(eco):
         return []
     try:
-        old_sha = git("rev-list", "-1", f"--before={prev_built_at}", "main", cwd=eco)
+        # HEAD (não "main"): o clone do EcoSystem pode ser de outra branch
+        # (ex.: test-addons-profile-v2 em builds da branch homônima do motor).
+        old_sha = git("rev-list", "-1", f"--before={prev_built_at}", "HEAD", cwd=eco)
         if not old_sha:
             return []
         old_txt = git("show", f"{old_sha}:{manifest_rel}", cwd=eco)
