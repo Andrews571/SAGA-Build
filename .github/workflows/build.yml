@@ -30,11 +30,11 @@ on:
           - "live"
           - "live-staging"
           # "mirror" removido — use kernel-source.yml no SAGA-EcoSystem.
-          - "upgrade-193"
+          - "upgrade-196"
       ksunext:
         description: "KernelSU-Next"
         type: boolean
-        default: true
+        default: false
       resukisu:
         description: "ReSukiSU"
         type: boolean
@@ -42,7 +42,7 @@ on:
       sukisu:
         description: "SukiSU-Ultra"
         type: boolean
-        default: true
+        default: false
       vanilla:
         description: "Vanilla"
         type: boolean
