@@ -130,6 +130,10 @@ resolve_kernel_source() {
             KERNEL_REPO_URL="https://github.com/Andrews571/SAGA-Kernel-${KERNEL_VERSION}"
             KERNEL_BRANCH="upgrade-193"
             ;;
+        upgrade-196)
+            KERNEL_REPO_URL="https://github.com/Andrews571/SAGA-Kernel-${KERNEL_VERSION}"
+            KERNEL_BRANCH="upgrade-196"
+            ;;
         *)
             error "Unknown KERNEL_SOURCE: '${KERNEL_SOURCE}' — expected 'live', 'live-staging', or 'upgrade-193'. Refusing to silently fall back (this is exactly how the mirror bug happened)."
             ;;
